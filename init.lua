@@ -643,7 +643,8 @@ do
   require('mini.starter').setup()
   require('mini.splitjoin').setup()
   require('mini.move').setup()
-  require('mini.jump2d').setup()
+  -- Free <CR> for selection in pickers: 2d jump moves to <leader><CR>.
+  require('mini.jump2d').setup { mappings = { start_jumping = '<leader><CR>' } }
   require('mini.indentscope').setup()
   require('mini.pick').setup()
   -- Registers the `:Pick lsp_symbols` picker (also mapped to `gO` in Section 5).
