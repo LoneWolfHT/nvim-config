@@ -1266,6 +1266,14 @@ do
   vim.pack.add { { src = gh 'L3MON4D3/LuaSnip', version = vim.version.range '2.*' } }
   require('luasnip').setup {}
 
+  -- Maintained HTML/JS snippets from friendly-snippets are shared with aspvbs
+  -- buffers; only VBScript builtins, objects and statements are kept locally
+  -- (no language server exists for classic ASP).
+  vim.pack.add { gh 'rafamadriz/friendly-snippets' }
+  require('luasnip.loaders.from_vscode').lazy_load()
+  require('luasnip').filetype_extend('aspvbs', { 'html', 'javascript' })
+  require 'custom.snippets.aspvbs'
+
   -- [[ Autocomplete Engine ]]
   vim.pack.add { { src = gh 'saghen/blink.cmp', version = vim.version.range '1.*' } }
   require('blink.cmp').setup {
@@ -1351,6 +1359,12 @@ do
   -- vim.treesitter.language.get_lang('zsh'), not just the FileType hook below.
   vim.treesitter.language.register('bash', 'zsh')
 
+  -- ASP/VBScript has no tree-sitter grammar. Use the html grammar so <script>
+  -- contents get the same injected JavaScript highlighting as .html files.
+  -- The legacy aspvbs syntax is re-enabled in treesitter_try_attach() below so
+  -- <% ... %> VBScript blocks keep their highlighting.
+  vim.treesitter.language.register('html', 'aspvbs')
+
   -- [[ Configure Treesitter ]]
   --  Used to highlight, edit, and navigate code
   --
@@ -1379,6 +1393,43 @@ do
   }
   require('nvim-treesitter').install(parsers)
 
+  -- Programmatic HTML tag closing/renaming from tree-sitter nodes rather than
+  -- a hand-maintained tag list. aspvbs borrows the html parser registered
+  -- above, so it needs an alias to the html tag config.
+  vim.pack.add { gh 'windwp/nvim-ts-autotag' }
+  require('nvim-ts-autotag').setup {
+    aliases = { aspvbs = 'html' },
+    per_filetype = {
+      -- The html parser sees <% ... %> as broken markup, so let the guarded
+      -- mapping below handle closing and skip the rename side effect.
+      aspvbs = { enable_close = false, enable_rename = false },
+    },
+  }
+
+  -- Guard autotag's closing in ASP buffers: <% ... %> and <!-- ... --> are
+  -- parsed as broken html, so a bare "<x>" inside them would get a bogus
+  -- closer. The tag name itself still comes from autotag's tree-sitter nodes.
+  vim.api.nvim_create_autocmd('FileType', {
+    pattern = 'aspvbs',
+    callback = function(ev)
+      vim.keymap.set('i', '>', function()
+        local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+        local before = vim.api.nvim_get_current_line():sub(1, col)
+        vim.api.nvim_buf_set_text(0, row - 1, col, row - 1, col, { '>' })
+
+        local in_asp = (before:find('<%', 1, true) or 0) > (before:find('%>', 1, true) or 0)
+        local in_comment = (before:find('<!--', 1, true) or 0) > (before:find('-->', 1, true) or 0)
+        local line = before .. '>'
+        local tag_start = line:find('<[%a][%w%-]*[^>]*>$')
+        local prev = tag_start and line:sub(tag_start - 1, tag_start - 1) or ''
+        if not in_asp and not in_comment and tag_start and not prev:match('%w') then
+          require('nvim-ts-autotag.internal').close_tag()
+        end
+        vim.api.nvim_win_set_cursor(0, { row, col + 1 })
+      end, { buffer = ev.buf, noremap = true, silent = true })
+    end,
+  })
+
   ---@param buf integer
   ---@param language string
   local function treesitter_try_attach(buf, language)
@@ -1390,6 +1441,11 @@ do
 
     -- Enable syntax highlighting and other treesitter features
     vim.treesitter.start(buf, language)
+
+    -- start() clears the legacy regex syntax. ASP files have no VBScript
+    -- grammar, so keep the aspvbs syntax alongside the html parser: it covers
+    -- the <% ... %> blocks that tree-sitter does not understand.
+    if vim.bo[buf].filetype == 'aspvbs' then vim.bo[buf].syntax = 'ON' end
 
     -- Enable treesitter based folds
     -- For more info on folds see `:help folds`
@@ -1403,7 +1459,9 @@ do
     -- Enable treesitter based indentation. C-family buffers use a Whitesmiths
     -- variant: braces align with the statements inside instead of the line
     -- that owns the block (see lua/custom/whitesmiths_indent.lua).
-    if has_indent_query then
+    -- aspvbs borrows the html grammar only for highlighting; its <% ... %>
+    -- blocks confuse the html indent query, so keep the existing indentexpr.
+    if has_indent_query and vim.bo[buf].filetype ~= 'aspvbs' then
       vim.bo[buf].indentexpr = vim.tbl_contains({ 'c', 'cpp' }, language)
         and "v:lua.require'custom.whitesmiths_indent'.expr()"
         or "v:lua.require'nvim-treesitter'.indentexpr()"
