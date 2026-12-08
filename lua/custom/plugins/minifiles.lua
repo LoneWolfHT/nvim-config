@@ -25,7 +25,11 @@ local function ignore_key(dir, ctx)
   while true do
     table.insert(parts, stat_mtime(d .. '/.gitignore'))
     if d == ctx.top or d == '/' or d == '' then break end
-    d = vim.fn.fnamemodify(d, ':h')
+    local parent = vim.fn.fnamemodify(d, ':h')
+    -- `fnamemodify('.', ':h')` is '.', so a relative path would loop forever
+    -- and peg the CPU. Bail out instead of hanging the explorer.
+    if parent == d or parent == '' then break end
+    d = parent
   end
   table.insert(parts, stat_mtime(ctx.gitdir .. '/info/exclude'))
   table.insert(parts, stat_mtime(ctx.gitdir .. '/index'))
@@ -33,27 +37,59 @@ local function ignore_key(dir, ctx)
   return table.concat(parts, ':')
 end
 
-local ignored_cache = {} -- [dir] = { key = string, names = { [basename] = true } }
+local ignored_cache = {} -- [dir] = { key, gen, names = { [basename] = true } }
+local context_cache = {} -- [dir] = ctx | false (`false` means "not a git repo")
 
+-- mini.files calls `content.highlight` once per entry, but a directory's
+-- ignore fingerprint cannot change during a single buffer update. Cache it per
+-- render generation (bumped by mini.files after each buffer update) so the
+-- mtime stats run once per directory instead of once per entry. Refreshes and
+-- freshly opened explorers get a new generation, so ignore edits are still
+-- picked up exactly as before.
+local render_gen = 0
+vim.api.nvim_create_autocmd('User', {
+  pattern = 'MiniFilesBufferUpdate',
+  callback = function() render_gen = render_gen + 1 end,
+})
+
+-- Memoized: the two `git` calls here used to run for *every rendered entry*,
+-- which made opening a directory with many files take seconds.
 local function repo_context(dir)
-  if vim.fn.executable 'git' == 0 then return nil end
+  local cached = context_cache[dir]
+  if cached ~= nil then
+    if cached == false then return nil end
+    return cached
+  end
+  if vim.fn.executable 'git' == 0 then
+    context_cache[dir] = false
+    return nil
+  end
   local out = vim.fn.systemlist { 'git', '-C', dir, 'rev-parse', '--show-toplevel', '--absolute-git-dir' }
-  if vim.v.shell_error ~= 0 or #out < 2 or out[1] == '' then return nil end
+  if vim.v.shell_error ~= 0 or #out < 2 or out[1] == '' then
+    context_cache[dir] = false
+    return nil
+  end
   local excludes = vim.fn.systemlist({ 'git', '-C', dir, 'config', '--get', 'core.excludesFile' })[1]
   if vim.v.shell_error ~= 0 or not excludes or excludes == '' then
     excludes = nil
   else
     excludes = vim.fn.expand(excludes)
   end
-  return { top = out[1], gitdir = out[2], excludes = excludes }
+  local ctx = { top = out[1], gitdir = out[2], excludes = excludes }
+  context_cache[dir] = ctx
+  return ctx
 end
 
 local function git_ignored_names(dir)
   local ctx = repo_context(dir)
   if not ctx then return {} end
-  local key = ignore_key(dir, ctx)
   local hit = ignored_cache[dir]
-  if hit and hit.key == key then return hit.names end
+  if hit and hit.gen == render_gen then return hit.names end
+  local key = ignore_key(dir, ctx)
+  if hit and hit.key == key then
+    hit.gen = render_gen
+    return hit.names
+  end
   local names = {}
   local ok, entries = pcall(vim.fn.readdir, dir)
   if ok and #entries > 0 then
@@ -69,7 +105,7 @@ local function git_ignored_names(dir)
       end
     end
   end
-  ignored_cache[dir] = { key = key, names = names }
+  ignored_cache[dir] = { key = key, gen = render_gen, names = names }
   return names
 end
 
