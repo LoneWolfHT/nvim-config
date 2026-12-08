@@ -7,6 +7,9 @@
 local MiniFiles = require 'mini.files'
 
 vim.api.nvim_set_hl(0, 'MiniFilesIgnored', { default = true, link = 'Comment' })
+-- The file currently open in the target window (mini.files has no built-in
+-- highlight for it; applied through `content.highlight` below).
+vim.api.nvim_set_hl(0, 'MiniFilesCurrent', { default = true, bold = true, underline = true })
 
 local function stat_mtime(path)
   local st = vim.uv.fs_stat(path)
@@ -51,6 +54,32 @@ vim.api.nvim_create_autocmd('User', {
   pattern = 'MiniFilesBufferUpdate',
   callback = function() render_gen = render_gen + 1 end,
 })
+
+-- Window files are opened in. mini.files registers the explorer only after its
+-- first render, so `get_explorer_state()` is nil during that render; remember
+-- the target window from the `\` toggle and refresh it once the explorer opens.
+local target_win = nil
+local function target_path()
+  local state = MiniFiles.get_explorer_state()
+  local win = state and state.target_window or target_win
+  if not win or not vim.api.nvim_win_is_valid(win) then return nil end
+  local name = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(win))
+  if name == '' then return nil end
+  return vim.fs.normalize(name)
+end
+
+local function is_open_in_target(path)
+  local cur = target_path()
+  return cur ~= nil and vim.fs.normalize(path) == cur
+end
+
+-- Highlight runs once per entry, so share the target path within a render.
+local target_path_cache = { gen = -1, path = nil }
+local function rendered_target_path()
+  if target_path_cache.gen == render_gen then return target_path_cache.path end
+  target_path_cache = { gen = render_gen, path = target_path() }
+  return target_path_cache.path
+end
 
 -- Memoized: the two `git` calls here used to run for *every rendered entry*,
 -- which made opening a directory with many files take seconds.
@@ -123,11 +152,60 @@ MiniFiles.setup {
     -- shows, with dotfiles/gitignored entries dimmed, not removed.
     filter = function(fs_entry) return fs_entry.name ~= '.git' end,
     highlight = function(fs_entry)
+      local cur = rendered_target_path()
+      if cur and fs_entry.path == cur then return 'MiniFilesCurrent' end
       if is_dimmed(fs_entry) then return 'MiniFilesIgnored' end
       return MiniFiles.default_highlight(fs_entry)
     end,
   },
 }
+
+-- Buffer-local keys for every directory window. mini.files creates a fresh
+-- buffer per directory, so install them as buffers are created (after its own
+-- mappings, which these intentionally override).
+vim.api.nvim_create_autocmd('User', {
+  pattern = 'MiniFilesExplorerOpen',
+  callback = function()
+    local state = MiniFiles.get_explorer_state()
+    if state and state.target_window then target_win = state.target_window end
+  end,
+})
+
+vim.api.nvim_create_autocmd('User', {
+  pattern = 'MiniFilesBufferCreate',
+  callback = function(ev)
+    local buf = ev.data.buf_id
+    -- Buffer names are `minifiles://<id>/<path>`, not plain paths. Directory
+    -- windows are the ones mini.files gave its `l` mapping to (preview/file
+    -- buffers are not navigated).
+    local is_dir_window = false
+    for _, m in ipairs(vim.api.nvim_buf_get_keymap(buf, 'n')) do
+      if m.lhs == 'l' then is_dir_window = true; break end
+    end
+    if not is_dir_window then return end
+
+    -- Select: open a file and close the picker; expand a folder like `l`.
+    vim.keymap.set('n', '<CR>', function()
+      for _ = 1, vim.v.count1 do MiniFiles.go_in { close_on_file = true } end
+    end, { buffer = buf, desc = 'Select entry (open file and close / expand folder)' })
+
+    -- Go in: a file opens without closing; a second `l` on that same, now-open
+    -- file closes the picker. Folders and counts keep the default behavior.
+    vim.keymap.set('n', 'l', function()
+      local count = vim.v.count1
+      local entry = MiniFiles.get_fs_entry()
+      if not entry or entry.fs_type ~= 'file' or count > 1 then
+        for _ = 1, count do MiniFiles.go_in() end
+        return
+      end
+      if is_open_in_target(entry.path) then
+        MiniFiles.close()
+      else
+        MiniFiles.go_in()
+      end
+    end, { buffer = buf, desc = 'Go in (second l on an open file closes)' })
+  end,
+})
 
 -- `\` toggles: close an open explorer, else reveal the current file
 -- (or cwd for unnamed, terminal, deleted-file, and other non-path buffers).
@@ -136,6 +214,7 @@ vim.keymap.set('n', '\\', function()
     MiniFiles.close()
     return
   end
+  target_win = vim.api.nvim_get_current_win()
   local path = vim.api.nvim_buf_get_name(0)
   if path == '' or (vim.fn.filereadable(path) == 0 and vim.fn.isdirectory(path) == 0) then
     MiniFiles.open(nil, false)
