@@ -57,6 +57,19 @@ require("better_escape").setup {
     }
 }
 
+-- Visual-mode display-line motion (matching init.lua's normal-mode j/k).
+-- better-escape's "v" keymap covers Visual mode and is set up after init.lua's
+-- mappings, overwriting them. Wrap its expr callback: a plain press gives
+-- gj/gk, while its `jk` -> <Esc> sequence still fires. Select mode ("s") keeps
+-- the plugin's own mapping, and other modes are untouched.
+for key, motion in pairs({ j = "gj", k = "gk" }) do
+    local escape_cb = vim.fn.maparg(key, "x", false, true).callback
+    vim.keymap.set("x", key, function()
+        local out = escape_cb and escape_cb() or key
+        return out == key and motion or out
+    end, { expr = true, desc = "Move one display line (or " .. key .. key .. " to escape)" })
+end
+
 -- Faster.nvim: selectively disables features (LSP, treesitter, syntax, ...)
 -- for big files, long-line files, and macros. Defaults as-is. Pre-set the
 -- plugin's own guard so our explicit setup() is the only one: its

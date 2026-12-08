@@ -212,12 +212,14 @@ do
   -- vim.keymap.set('n', '<down>', '<cmd>echo "Use j to move!!"<CR>')
 
   -- Move by display row instead of buffer line, so wrapped lines step one
-  -- visual row at a time. Counts and operators (`10j`, `dj`) still work, and
-  -- other modes are left alone.
-  vim.keymap.set('n', 'j', 'gj', { desc = 'Move down one display line' })
-  vim.keymap.set('n', 'k', 'gk', { desc = 'Move up one display line' })
-  vim.keymap.set('n', '<Down>', 'gj', { desc = 'Move down one display line' })
-  vim.keymap.set('n', '<Up>', 'gk', { desc = 'Move up one display line' })
+  -- visual row at a time. Counts still work. Visual mode (`x`) gets the same
+  -- motion; operator-pending is deliberately left alone because `gj` is a
+  -- characterwise motion and would change `dj`/`yj` from linewise operations.
+  -- Select mode (`s`) is left alone too, since printable keys insert text.
+  vim.keymap.set({ 'n', 'x' }, 'j', 'gj', { desc = 'Move down one display line' })
+  vim.keymap.set({ 'n', 'x' }, 'k', 'gk', { desc = 'Move up one display line' })
+  vim.keymap.set({ 'n', 'x' }, '<Down>', 'gj', { desc = 'Move down one display line' })
+  vim.keymap.set({ 'n', 'x' }, '<Up>', 'gk', { desc = 'Move up one display line' })
 
   -- Word-wise editing in insert mode: Ctrl-Backspace deletes the word before
   -- the cursor. Kitty (and most terminals) send Ctrl+Backspace as <C-h> (0x08),
