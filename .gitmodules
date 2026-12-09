@@ -1,3 +1,6 @@
 [submodule "pack/local/start/player-one.nvim"]
 	path = pack/local/start/player-one.nvim
 	url = https://github.com/LoneWolfHT/player-one.nvim.git
+[submodule "pack/local/start/tabs-vs-spaces.nvim"]
+	path = pack/local/start/tabs-vs-spaces.nvim
+	url = https://github.com/LoneWolfHT/tabs-vs-spaces.nvim.git

@@ -10,6 +10,7 @@ Personal Neovim config (kickstart.nvim fork). Requires Neovim >= 0.12 (`vim.pack
 - `init.lua` holds almost all config in numbered `do ... end` sections (options, keymaps, plugins, LSP, formatting, treesitter). Put changes in the matching section.
 - `lua/kickstart/plugins/*.lua` are opt-in kickstart examples, loaded only when required in Section 10. Currently only `autopairs` is enabled; `debug` and `indent_line` are commented out. File exploring is via mini.files (see `lua/custom/plugins/minifiles.lua`).
 - `lua/custom/plugins/*.lua` is the place for personal plugins. `lua/custom/plugins/init.lua` requires them in unspecified order, so keep plugins that must be set up in a specific order in the same file.
+- `lua/custom/indent/` holds one fallback file per language (`aspvbs.lua`, `eta.lua`), a shared `common.lua`, and an `init.lua` dispatcher/setup. Indent conversion is exposed as `:IndentConvert` / `:IndentToggle`, not statusline clicks.
 - `useluacheck.lua` is dofiled at startup by Section 6, which calls its `setup()`; the `:LoadLuacheck` command calls its `toggle()`. Running the command once from a buffer inside a workspace (the root comes from the buffer, not cwd) enables auto-loading of that workspace's `.luacheckrc`; running it again disables it. The enabled roots are persisted in `~/.local/state/nvim/luacheck.json`, so later sessions apply them automatically without running the command. Per-session overrides and the wrapper `on_init` live in `_G.__useluacheck_state`. Check the applied settings with `:lua =vim.lsp.get_clients({ name = 'lua_ls' })[1].settings.Lua`.
 
 ## Toolchain and gotchas
@@ -22,11 +23,13 @@ Personal Neovim config (kickstart.nvim fork). Requires Neovim >= 0.12 (`vim.pack
 - Linting: none — nvim-lint was removed. It had only ever run `jsonlint` on JSON buffers (when installed); nothing else was registered. Lua diagnostics come from `lua_ls`; `.luacheckrc` handling for the language server lives in `useluacheck.lua`.
 - Section 9 auto-installs available treesitter parsers per filetype; the `parsers` list there is the pre-installed base set.
 - `nvim-pack-lock.json` is intentionally gitignored in this fork (see `.gitignore`) even though it exists locally.
+- Only terminals implementing the Kitty keyboard protocol are supported (Kitty, Windows Terminal). Do not add legacy/fallback key sequences for terminals that cannot distinguish modifier combinations (e.g. Ctrl+Shift+P from Ctrl+P); Neovim canonicalizes protocol sequences to `<S-Tab>`, `<C-S-p>`, etc. before mapping lookup.
+- Whitesmiths indentation covers C compound_statement braces and JS-family standalone blocks. C++ classes/namespaces/lambdas are not styled.
 - `<C-s>` (i/n/v) trims trailing whitespace via `mini.trailspace.trim()` and then `:update`s; trimming is skipped for unnamed/special/readonly/unmodifiable buffers, and the write is `pcall`-guarded. Keep trim-before-write order so the write persists the trimmed content. Note `:update` is a no-op when unmodified and save hooks (`BufWritePre`/`BufWritePost`, conform) also run on `<C-s>` saves.
 
 ## Verifying changes
 
-There are no tests or local CI gates. Use:
+There is no CI gate. Local specs live in `tests/`; run `sh tests/run.sh` (startup/syntax gates + headless specs, no external dependencies). Also useful:
 
 - Full startup: `nvim --headless -u "$HOME/.config/nvim/init.lua" -c 'qa!'` (check exit code and stderr).
 - Syntax only: `nvim --headless -u NONE -c 'lua assert(loadfile("init.lua"))' -c 'qa!'`.

@@ -7,19 +7,18 @@ if not ok then
   vim.notify('player-one.nvim missing: clone with --recurse-submodules (see README)', vim.log.levels.WARN)
   return
 end
--- The `click` theme lives here in the config (lua/player-one/themes/click.lua)
--- The `click` theme lives here in the config (lua/player-one/themes/click.lua)
--- so `require("player-one.themes.click")` resolves via runtimepath; register
--- the name since upstream's `Config.themes` doesn't list it.
+-- The `click` theme lives in the config (lua/player-one/themes/click.lua);
+-- register its name since upstream's Config.themes does not list it.
 do
   local Config = require 'player-one.config'
   if not vim.tbl_contains(Config.themes, 'click') then table.insert(Config.themes, 'click') end
 end
+local testing = vim.env.NVIM_TEST ~= nil and vim.env.NVIM_TEST ~= ''
 player_one.setup {
-  is_enabled = true,
+  is_enabled = not testing,
   min_interval = 0.05,
   theme = 'click',
-  master_volume = 0.1,
+  master_volume = testing and 0 or 0.1,
   theme_config = {
     -- The leave jingle plays with 'play_and_wait', so it also stalls exit until
     -- it finishes. Disable it only; other events (writes, mode changes) stay on.

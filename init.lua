@@ -260,12 +260,14 @@ do
   -- Paste the last yank from register 0; plain `p` keeps using the unnamed
   -- register, which deletes and visual pastes also write to.
   vim.keymap.set('n', '<leader>p', '"0p', { desc = '[P]aste last yank' })
-  -- `P` pastes from the system clipboard (`<leader>y` yanks into it).
-  vim.keymap.set({ 'n', 'v' }, 'P', '"+p', { desc = 'Paste from system clipboard' })
 
   -- Keep visual selections after indenting, so `>`/`<` can be repeated.
   vim.keymap.set('v', '<', '<gv', { desc = 'Dedent and keep selection' })
   vim.keymap.set('v', '>', '>gv', { desc = 'Indent and keep selection' })
+
+  -- Insert Shift+Tab dedents; global so blink's fallback can run it.
+  -- Normal <S-Tab> still switches buffers below.
+  vim.keymap.set('i', '<S-Tab>', '<C-d>', { desc = 'Decrease indent' })
 
   -- <Tab>/<S-Tab> switch buffers (:bnext/:bprevious), honoring a count
   -- (`2<Tab>` skips one, like `:2bnext`). (In a terminal <Tab> is the same
@@ -692,11 +694,12 @@ do
   -- Set `use_icons` to true if you have a Nerd Font
   statusline.setup { use_icons = vim.g.have_nerd_font }
 
-  -- You can configure sections in the statusline by overriding their
-  -- default behavior. For example, here we set the section for
-  -- cursor location to LINE:COLUMN
+  -- Indent indicator; :IndentConvert / :IndentToggle convert the buffer.
+  require('custom.indent_status').setup()
   ---@diagnostic disable-next-line: duplicate-set-field
-  statusline.section_location = function() return '%2l:%-2v' end
+  statusline.section_location = function(args)
+    return require('custom.indent_status').section(args) .. '%2l:%-2v'
+  end
 
   -- ... and there is more!
   --  Check out: https://github.com/nvim-mini/mini.nvim
@@ -1416,6 +1419,10 @@ do
     pattern = 'aspvbs',
     callback = function(ev)
       vim.keymap.set('i', '>', function()
+        if vim.bo.buftype ~= '' or not vim.bo.modifiable or vim.bo.readonly then
+          vim.api.nvim_feedkeys('>', 'n', false)
+          return
+        end
         local row, col = unpack(vim.api.nvim_win_get_cursor(0))
         local before = vim.api.nvim_get_current_line():sub(1, col)
         vim.api.nvim_buf_set_text(0, row - 1, col, row - 1, col, { '>' })
@@ -1426,7 +1433,7 @@ do
         local tag_start = line:find('<[%a][%w%-]*[^>]*>$')
         local prev = tag_start and line:sub(tag_start - 1, tag_start - 1) or ''
         if not in_asp and not in_comment and tag_start and not prev:match('%w') then
-          require('nvim-ts-autotag.internal').close_tag()
+          pcall(function() require('nvim-ts-autotag.internal').close_tag() end)
         end
         vim.api.nvim_win_set_cursor(0, { row, col + 1 })
       end, { buffer = ev.buf, noremap = true, silent = true })
@@ -1459,14 +1466,26 @@ do
     -- in case there is no indent query, the indentexpr will fallback to the vim's built in one
     local has_indent_query = vim.treesitter.query.get(language, 'indents') ~= nil
 
-    -- Enable treesitter based indentation. C-family buffers use a Whitesmiths
-    -- variant: braces align with the statements inside instead of the line
-    -- that owns the block (see lua/custom/whitesmiths_indent.lua).
-    -- aspvbs borrows the html grammar only for highlighting; its <% ... %>
-    -- blocks confuse the html indent query, so keep the existing indentexpr.
+    -- HTML uses the runtime indenter; it handles nested <script> correctly.
+    if language == 'html' and vim.bo[buf].filetype ~= 'aspvbs' then
+      vim.api.nvim_buf_call(buf, function() vim.cmd.runtime 'indent/html.vim' end)
+      vim.bo[buf].indentexpr = 'HtmlIndent()'
+      return
+    end
+
+    -- C-family and JS-family use the Whitesmiths helper; aspvbs keeps its own.
     if has_indent_query and vim.bo[buf].filetype ~= 'aspvbs' then
-      vim.bo[buf].indentexpr = vim.tbl_contains({ 'c', 'cpp' }, language)
-        and "v:lua.require'custom.whitesmiths_indent'.expr()"
+      local white_expr = {
+        c = 'expr',
+        cpp = 'expr',
+        javascript = 'js_expr',
+        javascriptreact = 'js_expr',
+        typescript = 'js_expr',
+        tsx = 'js_expr',
+      }
+      local fn = white_expr[language]
+      vim.bo[buf].indentexpr = fn
+        and ("v:lua.require'custom.whitesmiths_indent'." .. fn .. "()")
         or "v:lua.require'nvim-treesitter'.indentexpr()"
     end
   end
@@ -1493,6 +1512,9 @@ do
       end
     end,
   })
+
+  -- Block-aware indent fallback for aspvbs/eta.
+  require('custom.indent').setup()
 
   -- Show the enclosing function/class/etc. pinned above the viewport. With
   -- `mode = 'topline'` the context follows the first visible line rather than
@@ -1533,6 +1555,7 @@ do
   -- require 'kickstart.plugins.debug'
   -- require 'kickstart.plugins.indent_line'
   require 'kickstart.plugins.autopairs'
+  require('custom.autotag_backspace').setup()
 
   -- NOTE: You can add your own plugins, configuration, etc. in `lua/custom/plugins/*.lua`.
   --
