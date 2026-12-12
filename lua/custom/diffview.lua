@@ -112,7 +112,7 @@ function M.restore_precognition()
   if ok then precognition.show() end
 end
 
--- Cycle whitespace handling: off -> trim (VSCode's default) -> all -> off.
+-- Cycle whitespace handling: off (default) -> trim (ignore trailing) -> all -> off.
 local whitespace_modes = { 'off', 'trim', 'all' }
 local whitespace_flags = { off = nil, trim = 'iwhiteeol', all = 'iwhiteall' }
 
@@ -208,6 +208,37 @@ function M.scroll_view_smooth(distance, duration)
       if ok_scroll then return end
     end
     actions.scroll_view(distance)()
+  end
+end
+
+-- Scroll the viewed diff horizontally without moving the file-panel cursor.
+-- 'scrollbind' only follows vertical scrolling, so scroll one pane by a
+-- telescope-style half-page step and copy its resulting leftcol to the others;
+-- applying the same count to every pane would let narrow/wide panes drift.
+---@param direction integer -1 for left, 1 for right
+function M.scroll_view_horizontal(direction)
+  return function()
+    local target = diff_target_win()
+    if not target then return end
+    local count = math.max(1, math.floor(vim.api.nvim_win_get_width(target) / 2))
+    local key = direction < 0 and 'zh' or 'zl'
+    local desired = vim.api.nvim_win_call(target, function()
+      vim.cmd('normal! ' .. count .. key)
+      return vim.fn.winsaveview().leftcol
+    end)
+
+    local ok, view = pcall(lib.get_current_view)
+    if not ok or not view or not view.cur_layout or not view.cur_layout.windows then return end
+    for _, win in ipairs(view.cur_layout.windows) do
+      local id = win and win.id or win
+      if id and id ~= target and vim.api.nvim_win_is_valid(id) and vim.api.nvim_get_option_value('diff', { win = id }) then
+        vim.api.nvim_win_call(id, function()
+          local saved = vim.fn.winsaveview()
+          saved.leftcol = desired
+          vim.fn.winrestview(saved)
+        end)
+      end
+    end
   end
 end
 

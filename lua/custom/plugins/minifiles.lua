@@ -175,6 +175,10 @@ vim.api.nvim_create_autocmd('User', {
   pattern = 'MiniFilesBufferCreate',
   callback = function(ev)
     local buf = ev.data.buf_id
+    -- Escape closes the explorer from any of its windows (including the
+    -- preview), like `q`, without needing to toggle `\` again.
+    vim.keymap.set('n', '<Esc>', MiniFiles.close, { buffer = buf, desc = 'Close explorer' })
+
     -- Buffer names are `minifiles://<id>/<path>`, not plain paths. Directory
     -- windows are the ones mini.files gave its `l` mapping to (preview/file
     -- buffers are not navigated).
@@ -204,6 +208,15 @@ vim.api.nvim_create_autocmd('User', {
         MiniFiles.go_in()
       end
     end, { buffer = buf, desc = 'Go in (second l on an open file closes)' })
+  end,
+})
+
+-- The help window is a separate buffer (no MiniFilesBufferCreate event); give
+-- it the same Escape behaviour as its `q` mapping.
+vim.api.nvim_create_autocmd('FileType', {
+  pattern = 'minifiles-help',
+  callback = function(ev)
+    vim.keymap.set('n', '<Esc>', '<cmd>close<CR>', { buffer = ev.buf, desc = 'Close help window' })
   end,
 })
 

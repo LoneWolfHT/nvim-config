@@ -13,7 +13,7 @@ function M.section(args)
   local kind = vim.bo[buf].expandtab and 'spaces' or 'tabs'
   local width = level_width(buf)
   if args and mini.is_truncated(args.trunc_width) then kind = vim.bo[buf].expandtab and 's' or 't' end
-  return kind .. ': ' .. width .. ' '
+  return ('%s[%d] '):format(kind, width)
 end
 
 ---@param buf integer

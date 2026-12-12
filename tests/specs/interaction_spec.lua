@@ -130,7 +130,7 @@ cases = {
       assert(vim.deep_equal({ '\tfoo' }, vim.api.nvim_buf_get_lines(0, 0, -1, false)))
       assert(not vim.bo.expandtab, 'command did not change style')
       local statusline = MiniStatusline.active()
-      assert(statusline:find('tabs: 4', 1, true), 'statusline stale: ' .. statusline)
+      assert(statusline:find('tabs[4]', 1, true), 'statusline stale: ' .. statusline)
       assert(not statusline:find('%%@', 1, true), 'statusline clickable')
     end)
   end,

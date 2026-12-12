@@ -19,7 +19,7 @@ local ok, err = pcall(function()
 
   local indicator = require('custom.indent_status').section()
   assert(not indicator:find '%%@', 'statusline indent must not be clickable')
-  assert(indicator:match 'tabs: %d+' or indicator:match 'spaces: %d+', 'indent indicator missing')
+  assert(indicator:match 'tabs%[%d+%]' or indicator:match 'spaces%[%d+%]', 'indent indicator missing')
   assert(vim.fn.exists ':IndentConvert' == 2 and vim.fn.exists ':IndentToggle' == 2, 'convert commands')
 end)
 if not ok then

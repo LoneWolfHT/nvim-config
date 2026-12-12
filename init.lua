@@ -140,10 +140,10 @@ do
   vim.o.scrolloff = 10
 
   -- Make diff mode behave more like VSCode's diff editor: word-level inline
-  -- highlights, similar-line alignment, three lines of unchanged context, and
-  -- trailing-whitespace changes ignored by default.
-  vim.opt.diffopt:remove { 'inline:char', 'linematch:40' }
-  vim.opt.diffopt:append { 'inline:word', 'linematch:60', 'context:3', 'iwhiteeol', 'closeoff' }
+  -- highlights, similar-line alignment, and three lines of unchanged context.
+  -- Whitespace changes are shown by default; <leader>uw can hide them.
+  vim.opt.diffopt:remove { 'inline:char', 'linematch:40', 'iwhite', 'iwhiteeol', 'iwhiteall' }
+  vim.opt.diffopt:append { 'inline:word', 'linematch:60', 'context:3', 'closeoff' }
 
   -- if performing an operation that would fail due to unsaved changes in the buffer (like `:q`),
   -- instead raise a dialog asking if you wish to save the current file(s)
@@ -251,15 +251,17 @@ do
   -- vim.keymap.set("n", "<C-S-j>", "<C-w>J", { desc = "Move window to the lower" })
   -- vim.keymap.set("n", "<C-S-k>", "<C-w>K", { desc = "Move window to the upper" })
 
-  -- Yank into the system clipboard via leader keys, while deletes stay out
-  --  of it because automatic clipboard syncing is disabled in Section 1.
-  --  In normal mode `<leader>y` acts as an operator (e.g. `<leader>yiw`).
-  vim.keymap.set({ 'n', 'v' }, '<leader>Y', '"+Y', { desc = 'Yank line into system clipboard' })
-  vim.keymap.set({ 'n', 'v' }, '<leader>y', '"+y', { desc = 'Yank into system clipboard' })
+  -- Move text between Neovim's registers and the system clipboard, since
+  --  automatic clipboard syncing is disabled in Section 1. `:let` copies the
+  --  source register's contents and type, so linewise yanks stay linewise.
+  vim.keymap.set('n', '<leader>y', '<cmd>let @+ = @"<CR>', { desc = 'Put unnamed register in system clipboard' })
+  vim.keymap.set('n', '<leader>Y', '<cmd>let @+ = @0<CR>', { desc = 'Put last yank in system clipboard' })
 
   -- Paste the last yank from register 0; plain `p` keeps using the unnamed
   -- register, which deletes and visual pastes also write to.
   vim.keymap.set('n', '<leader>p', '"0p', { desc = '[P]aste last yank' })
+  -- Load the clipboard into the unnamed register, so a plain `p` pastes it.
+  vim.keymap.set('n', '<leader>P', '<cmd>let @" = @+<CR>', { desc = 'Put system clipboard in unnamed register' })
 
   -- Keep visual selections after indenting, so `>`/`<` can be repeated.
   vim.keymap.set('v', '<', '<gv', { desc = 'Dedent and keep selection' })
@@ -698,7 +700,10 @@ do
   require('custom.indent_status').setup()
   ---@diagnostic disable-next-line: duplicate-set-field
   statusline.section_location = function(args)
-    return require('custom.indent_status').section(args) .. '%2l:%-2v'
+    -- Give the indent indicator the fileinfo (statusline) background instead of
+    -- the mode colour, then restore the mode highlight for the location itself.
+    local _, mode_hl = statusline.section_mode {}
+    return '%#MiniStatuslineFileinfo#' .. require('custom.indent_status').section(args) .. '%#' .. mode_hl .. '#%2l:%-2v'
   end
 
   -- ... and there is more!
@@ -1332,11 +1337,12 @@ do
     -- Blink.cmp includes an optional, recommended rust fuzzy matcher,
     -- which automatically downloads a prebuilt binary when enabled.
     --
-    -- By default, we use the Lua implementation instead, but you may enable
-    -- the rust implementation via `'prefer_rust_with_warning'`
+    -- Use the Rust matcher (frizbee): better sorting, typo resistance,
+    -- proximity/frecency, and Unicode support. A prebuilt binary is
+    -- downloaded once on startup; failures fall back to Lua with a warning.
     --
     -- See `:help blink-cmp-config-fuzzy` for more information
-    fuzzy = { implementation = 'lua' },
+    fuzzy = { implementation = 'prefer_rust_with_warning' },
 
     -- Shows a signature help window while you type arguments for a function
     signature = { enabled = true },

@@ -82,6 +82,11 @@ require('faster').setup {}
 local actions = require 'diffview.actions'
 local diffview_helpers = require 'custom.diffview'
 
+-- Telescope-style preview scrolling: <C-f> left, <C-k> right. These return
+-- callables so they can be installed in both the diff view and the file panels.
+local scroll_view_left = diffview_helpers.scroll_view_horizontal(-1)
+local scroll_view_right = diffview_helpers.scroll_view_horizontal(1)
+
 -- Keep both sides of a diff bound when scrolling with the mouse wheel. Neovim
 -- scrolls the window under the pointer without making it current, and
 -- 'scrollbind' only follows the current window (see custom.diffview.scroll_wheel).
@@ -102,17 +107,20 @@ end
 -- Keyboard scrolls from the file lists drive the viewed diff (not the list
 -- itself), mirroring the smooth Neoscroll motions used in the diff windows.
 -- Distances/durations match `lua/custom/plugins/neoscroll.lua`: half-page for
--- `<C-u>`/`<C-d>`, full-page for `<C-b>`/`<C-f>`, a 0.1-window step for
--- `<C-y>`/`<C-e>`, and recenter for `zt`/`zz`/`zb`.
--- NOTE: '<c-b>'/'<c-f>' are spelled lowercase to match Diffview's defaults
--- ('<c-b>'/'<c-f>' scroll_view): its keymap merge dedupes by raw lhs
+-- `<C-u>`/`<C-d>`, full-page for `<C-b>`/`<C-S-f>`, a 0.1-window step for
+-- `<C-y>`/`<C-e>`, and recenter for `zt`/`zz`/`zb`. `<c-f>`/`<c-k>` scroll
+-- horizontally (telescope preview style), so full-page-down moved to `<C-S-f>`.
+-- NOTE: '<c-b>'/'<c-f>'/'<c-k>' are spelled lowercase to match Diffview's
+-- defaults ('<c-b>'/'<c-f>' scroll_view): its keymap merge dedupes by raw lhs
 -- string, so '<C-b>' would leave both maps installed with the winner
 -- decided by application order.
 local panel_scroll_keymaps = {
   { 'n', '<C-u>', diffview_helpers.scroll_view_smooth(-0.5, 250), { desc = 'Scroll view up (half page)' } },
   { 'n', '<C-d>', diffview_helpers.scroll_view_smooth(0.5, 250), { desc = 'Scroll view down (half page)' } },
   { 'n', '<c-b>', diffview_helpers.scroll_view_smooth(-1, 450), { desc = 'Scroll view up (full page)' } },
-  { 'n', '<c-f>', diffview_helpers.scroll_view_smooth(1, 450), { desc = 'Scroll view down (full page)' } },
+  { 'n', '<C-S-f>', diffview_helpers.scroll_view_smooth(1, 450), { desc = 'Scroll view down (full page)' } },
+  { 'n', '<c-f>', scroll_view_left, { desc = 'Scroll view left' } },
+  { 'n', '<c-k>', scroll_view_right, { desc = 'Scroll view right' } },
   { 'n', '<C-y>', diffview_helpers.scroll_view_smooth(-0.1, 100), { desc = 'Scroll view up' } },
   { 'n', '<C-e>', diffview_helpers.scroll_view_smooth(0.1, 100), { desc = 'Scroll view down' } },
   { 'n', 'zt', diffview_helpers.recenter_view 'zt', { desc = 'Recenter view at top' } },
@@ -211,6 +219,9 @@ require('diffview').setup {
       { 'n', '<leader>hS', diffview_helpers.toggle_stage_file, { desc = 'Stage/unstage file' } },
       { 'n', '<leader>hR', diffview_helpers.discard_file, { desc = 'Discard file changes' } },
       { 'n', '<leader>uw', diffview_helpers.toggle_whitespace, { desc = 'Toggle whitespace handling' } },
+      -- Telescope-style horizontal scroll (also available from the file lists).
+      { 'n', '<c-f>', scroll_view_left, { desc = 'Scroll view left' } },
+      { 'n', '<c-k>', scroll_view_right, { desc = 'Scroll view right' } },
     }, wheel_keymaps),
     file_panel = vim.list_extend(
       vim.list_extend(
