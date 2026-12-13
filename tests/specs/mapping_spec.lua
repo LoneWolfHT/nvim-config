@@ -21,6 +21,7 @@ local ok, err = pcall(function()
   assert(not indicator:find '%%@', 'statusline indent must not be clickable')
   assert(indicator:match 'tabs%[%d+%]' or indicator:match 'spaces%[%d+%]', 'indent indicator missing')
   assert(vim.fn.exists ':IndentConvert' == 2 and vim.fn.exists ':IndentToggle' == 2, 'convert commands')
+  assert(vim.fn.exists ':CursorHelp' == 2, 'CursorHelp command')
 end)
 if not ok then
   print('FAIL: ' .. tostring(err))

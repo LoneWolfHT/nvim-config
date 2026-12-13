@@ -126,6 +126,8 @@ do
     vim.pack.update()
   end, {})
 
+  require 'custom.cursor_help'
+
   vim.api.nvim_create_autocmd("BufReadPost", {
     callback = restore_cursor_mark,
   })
