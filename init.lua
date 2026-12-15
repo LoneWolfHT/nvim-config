@@ -60,6 +60,9 @@ do
   -- Enable mouse mode, can be useful for resizing splits for example!
   vim.o.mouse = 'a'
 
+  -- Use 24-bit colors; required by cokeline (hex highlight colors).
+  vim.o.termguicolors = true
+
   -- Don't show the mode, since it's already in the status line
   vim.o.showmode = false
 
@@ -273,17 +276,17 @@ do
   -- Normal <S-Tab> still switches buffers below.
   vim.keymap.set('i', '<S-Tab>', '<C-d>', { desc = 'Decrease indent' })
 
-  -- <Tab>/<S-Tab> switch buffers (:bnext/:bprevious), honoring a count
-  -- (`2<Tab>` skips one, like `:2bnext`). (In a terminal <Tab> is the same
-  -- keycode as <C-i>, so the jump-forward key gives way to this; insert-mode
-  -- <Tab> for completion/snippets is unaffected. Buffer-local <Tab> maps
-  -- still win in their windows: telescope's toggle_selection and Diffview's
-  -- own panels/panes as configured.)
-  -- Buffer switching/deleting is for normal file buffers only: in a diff
-  -- pane or a special window (Diffview panel, terminal, ...) it
-  -- would switch or delete the very buffer that window is showing. (This
-  -- is also what makes <Tab> safe in Diffview's panels, where Diffview's
-  -- own maps below override it with the same guard.)
+  -- <Tab>/<S-Tab> cycle buffers in cokeline's displayed order, honoring a
+  -- count (`2<Tab>` skips one). (In a terminal <Tab> is the same keycode as
+  -- <C-i>, so the jump-forward key gives way to this; insert-mode <Tab> for
+  -- completion/snippets is unaffected. Buffer-local <Tab> maps still win in
+  -- their windows: telescope's toggle_selection and Diffview's own
+  -- panels/panes as configured.)
+  -- Buffer switching is for normal file buffers only: in a diff pane or a
+  -- special window (Diffview panel, terminal, ...) it would switch the very
+  -- buffer that window is showing. (This is also what makes <Tab> safe in
+  -- Diffview's panels, where Diffview's own maps below override it with the
+  -- same guard.)
   local function guard_buffer_action()
     return vim.bo.buftype ~= '' or vim.wo.diff
   end
@@ -292,21 +295,21 @@ do
       if not guard_buffer_action() then vim.cmd(cmd) end
     end
   end
-  local function bnext_cmd()
+  local function cokeline_step(step)
     if guard_buffer_action() then return end
-    vim.cmd(vim.v.count > 0 and (vim.v.count .. 'bnext') or 'bnext')
+    local mappings = require 'cokeline.mappings'
+    local count = vim.v.count > 0 and vim.v.count or 1
+    for _ = 1, count do
+      mappings.by_step('focus', step)
+    end
   end
-  local function bprevious_cmd()
-    if guard_buffer_action() then return end
-    vim.cmd(vim.v.count > 0 and (vim.v.count .. 'bprevious') or 'bprevious')
-  end
-  vim.keymap.set('n', '<Tab>', bnext_cmd, { desc = 'Next buffer' })
-  vim.keymap.set('n', '<S-Tab>', bprevious_cmd, { desc = 'Previous buffer' })
+  vim.keymap.set('n', '<Tab>', function() cokeline_step(1) end, { desc = 'Next buffer' })
+  vim.keymap.set('n', '<S-Tab>', function() cokeline_step(-1) end, { desc = 'Previous buffer' })
 
   -- Buffer manipulation under <leader>b.
   vim.keymap.set('n', '<leader>bd', buffer_action 'bdelete', { desc = 'Delete buffer' })
-  vim.keymap.set('n', '<leader>bn', bnext_cmd, { desc = 'Next buffer' })
-  vim.keymap.set('n', '<leader>bp', bprevious_cmd, { desc = 'Previous buffer' })
+  vim.keymap.set('n', '<leader>bn', function() cokeline_step(1) end, { desc = 'Next buffer' })
+  vim.keymap.set('n', '<leader>bp', function() cokeline_step(-1) end, { desc = 'Previous buffer' })
   vim.keymap.set('n', '<leader>bb', buffer_action 'buffer #', { desc = 'Alternate buffer' })
   vim.keymap.set('n', '<leader>bl', buffer_action 'buffers', { desc = 'List buffers' })
   vim.keymap.set('n', '<leader>bf', buffer_action 'bfirst', { desc = 'First buffer' })
@@ -645,7 +648,6 @@ do
   vim.pack.add { gh 'nvim-mini/mini.nvim' }
 
   require('mini.trailspace').setup()
-  require('mini.tabline').setup()
   require('mini.starter').setup()
   require('mini.splitjoin').setup()
   require('mini.move').setup()
@@ -666,6 +668,58 @@ do
     -- Used for backwards compatibility with plugins that require `nvim-web-devicons` (e.g. telescope.nvim)
     MiniIcons.mock_nvim_web_devicons()
   end
+
+  -- [[ nvim-cokeline ]]
+  --  Buffer tabs: current-tab buffers first, other buffers dimmed.
+  vim.pack.add { gh 'willothy/nvim-cokeline' }
+
+  local get_hl = require('cokeline.hlgroups').get_hl_attr
+  local function in_current_tab(bufnr)
+    return vim.tbl_contains(vim.fn.tabpagebuflist(), bufnr)
+  end
+
+  local components = {
+    {
+      text = function(buf) return buf.filename .. ' ' end,
+      bold = function(buf) return buf.is_focused end,
+    },
+    { text = function(buf) return buf.is_modified and '● ' or '' end },
+    { text = '×', on_click = function(_, _, _, _, buf) buf:delete() end },
+  }
+  if vim.g.have_nerd_font then
+    table.insert(components, 1, {
+      text = function(buf) return buf.devicon.icon end,
+      fg = function(buf) return buf.devicon.color ~= '' and buf.devicon.color or nil end,
+    })
+  end
+
+  require('cokeline').setup {
+    show_if_buffers_are_at_least = 1,
+    buffers = {
+      new_buffers_position = function(a, b)
+        local a_here = in_current_tab(a.number)
+        local b_here = in_current_tab(b.number)
+        if a_here ~= b_here then return a_here end
+        return a.number < b.number
+      end,
+    },
+    default_hl = {
+      fg = function(buf)
+        return in_current_tab(buf.number) and get_hl('Normal', 'fg') or get_hl('Comment', 'fg')
+      end,
+      bg = function(buf)
+        return buf.is_focused and get_hl('ColorColumn', 'bg') or get_hl('Normal', 'bg')
+      end,
+      italic = function(buf) return not in_current_tab(buf.number) end,
+    },
+    components = components,
+  }
+
+  -- Cokeline re-sorts on every redraw; redraw on tab switches so the
+  -- current-tab group moves to the front immediately.
+  vim.api.nvim_create_autocmd('TabEnter', {
+    callback = function() vim.cmd.redrawtabline() end,
+  })
 
   -- Better Around/Inside textobjects
   --
