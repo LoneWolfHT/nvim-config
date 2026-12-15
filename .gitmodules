@@ -4,3 +4,6 @@
 [submodule "pack/local/start/tabs-vs-spaces.nvim"]
 	path = pack/local/start/tabs-vs-spaces.nvim
 	url = https://github.com/LoneWolfHT/tabs-vs-spaces.nvim.git
+[submodule "pack/local/start/t3courier.nvim"]
+	path = pack/local/start/t3courier.nvim
+	url = https://github.com/LoneWolfHT/t3courier.nvim.git
