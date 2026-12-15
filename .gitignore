@@ -12,3 +12,6 @@ spell/
 nvim-pack-lock.json
 
 .DS_Store
+
+# Local T3 Code MCP credentials for t3courier.nvim
+.env
