@@ -1,0 +1,30 @@
+-- Tabline shape checks: close buttons gone, roomy padding, coloured bar.
+local ok, err = pcall(function()
+  vim.cmd 'edit /tmp/opencode/tabline_spec_a.lua'
+  vim.cmd 'edit /tmp/opencode/tabline_spec_b.lua'
+  local tabline = cokeline.tabline()
+
+  assert(not tabline:find('×', 1, true), 'close button still rendered: ' .. tabline)
+  assert(not tabline:find('close_', 1, true), 'close handler still rendered: ' .. tabline)
+  assert(tabline:find('▏', 1, true), 'tab bar/separator missing: ' .. tabline)
+  assert(tabline:find('    ', 1, true), 'tab padding missing: ' .. tabline)
+
+  local bar = require('cokeline.hlgroups').get_hl_attr('TabLineSel', 'fg')
+  local bar_color = tonumber(bar:gsub('#', ''), 16)
+  local found = false
+  for name, hl in pairs(vim.api.nvim_get_hl(0, {})) do
+    if name:match '^Cokeline_' and hl.fg == bar_color then found = true end
+  end
+  assert(found, 'focused tab bar missing')
+
+  for name, hl in pairs(vim.api.nvim_get_hl(0, {})) do
+    if name:match '^Cokeline_' then assert(not hl.bold, 'bold tab text: ' .. name) end
+  end
+end)
+if not ok then
+  print('FAIL: ' .. tostring(err))
+  vim.cmd 'cq'
+end
+
+print 'tabline_spec OK'
+vim.cmd 'qa!'

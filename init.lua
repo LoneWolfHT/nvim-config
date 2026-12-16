@@ -670,7 +670,7 @@ do
   end
 
   -- [[ nvim-cokeline ]]
-  --  Buffer tabs: current-tab buffers first, other buffers dimmed.
+  --  Buffer tabs: current-tab buffers first, unfocused buffers dimmed.
   vim.pack.add { gh 'willothy/nvim-cokeline' }
 
   local get_hl = require('cokeline.hlgroups').get_hl_attr
@@ -678,18 +678,47 @@ do
     return vim.tbl_contains(vim.fn.tabpagebuflist(), bufnr)
   end
 
+  local function tab_fg(buf)
+    return buf.is_focused and get_hl('Normal', 'fg') or get_hl('Comment', 'fg')
+  end
+  local function tab_bg(buf)
+    return buf.is_focused and get_hl('ColorColumn', 'bg') or get_hl('Normal', 'bg')
+  end
+  local function bar_color(buf)
+    return buf.is_focused and get_hl('TabLineSel', 'fg') or get_hl('VertSplit', 'fg')
+  end
+
+  -- Padding is invisible and has the highest truncation priority, so it gives
+  -- generous spacing when there is room and is dropped first when tabs shrink.
+  local function padding(width)
+    return {
+      text = string.rep(' ', width),
+      fg = tab_bg,
+      bg = tab_bg,
+      truncation = { priority = 99 },
+    }
+  end
+
   local components = {
     {
-      text = function(buf) return buf.filename .. ' ' end,
-      bold = function(buf) return buf.is_focused end,
+      text = '▏',
+      fg = bar_color,
+      bg = tab_bg,
+      truncation = { priority = 50 },
     },
+    padding(4),
+    { text = function(buf) return buf.filename end },
     { text = function(buf) return buf.is_modified and '● ' or '' end },
-    { text = '×', on_click = function(_, _, _, _, buf) buf:delete() end },
+    padding(5),
   }
   if vim.g.have_nerd_font then
-    table.insert(components, 1, {
-      text = function(buf) return buf.devicon.icon end,
-      fg = function(buf) return buf.devicon.color ~= '' and buf.devicon.color or nil end,
+    table.insert(components, 3, {
+      text = function(buf) return buf.devicon.icon .. ' ' end,
+      fg = function(buf)
+        if not buf.is_focused then return get_hl('Comment', 'fg') end
+        return buf.devicon.color ~= '' and buf.devicon.color or nil
+      end,
+      truncation = { priority = 3 },
     })
   end
 
@@ -704,13 +733,8 @@ do
       end,
     },
     default_hl = {
-      fg = function(buf)
-        return in_current_tab(buf.number) and get_hl('Normal', 'fg') or get_hl('Comment', 'fg')
-      end,
-      bg = function(buf)
-        return buf.is_focused and get_hl('ColorColumn', 'bg') or get_hl('Normal', 'bg')
-      end,
-      italic = function(buf) return not in_current_tab(buf.number) end,
+      fg = tab_fg,
+      bg = tab_bg,
     },
     components = components,
   }
@@ -750,17 +774,44 @@ do
   --  and try some other statusline plugin
   local statusline = require 'mini.statusline'
   -- Set `use_icons` to true if you have a Nerd Font
-  statusline.setup { use_icons = vim.g.have_nerd_font }
+  local indent_status = require 'custom.indent_status'
 
   -- Indent indicator; :IndentConvert / :IndentToggle convert the buffer.
-  require('custom.indent_status').setup()
-  ---@diagnostic disable-next-line: duplicate-set-field
-  statusline.section_location = function(args)
-    -- Give the indent indicator the fileinfo (statusline) background instead of
-    -- the mode colour, then restore the mode highlight for the location itself.
-    local _, mode_hl = statusline.section_mode {}
-    return '%#MiniStatuslineFileinfo#' .. require('custom.indent_status').section(args) .. '%#' .. mode_hl .. '#%2l:%-2v'
-  end
+  indent_status.setup()
+
+  -- Keep the indent indicator and its padding on the fileinfo background.
+  -- mini.statusline pads each group with a space in the group's highlight; the
+  -- default mode highlight is linked to reversed Cursor, which makes that space
+  -- a bright block in front of the indicator. Only the location text keeps the
+  -- mode highlight.
+  statusline.setup {
+    use_icons = vim.g.have_nerd_font,
+    content = {
+      active = function()
+        local mode, mode_hl = statusline.section_mode { trunc_width = 120 }
+        local git = statusline.section_git { trunc_width = 40 }
+        local diff = statusline.section_diff { trunc_width = 75 }
+        local diagnostics = statusline.section_diagnostics { trunc_width = 75 }
+        local lsp = statusline.section_lsp { trunc_width = 75 }
+        local filename = statusline.section_filename { trunc_width = 140 }
+        local fileinfo = statusline.section_fileinfo { trunc_width = 120 }
+        local search = statusline.section_searchcount { trunc_width = 75 }
+        local trailing = indent_status.section { trunc_width = 75 }
+          .. '%#' .. mode_hl .. '#%2l:%-2v%#MiniStatuslineFileinfo#'
+
+        return statusline.combine_groups {
+          { hl = mode_hl, strings = { mode } },
+          { hl = 'MiniStatuslineDevinfo', strings = { git, diff, diagnostics, lsp } },
+          '%<',
+          { hl = 'MiniStatuslineFilename', strings = { filename } },
+          '%=',
+          { hl = 'MiniStatuslineFileinfo', strings = { fileinfo } },
+          { hl = mode_hl, strings = { search } },
+          { hl = 'MiniStatuslineFileinfo', strings = { trailing } },
+        }
+      end,
+    },
+  }
 
   -- ... and there is more!
   --  Check out: https://github.com/nvim-mini/mini.nvim
