@@ -1,8 +1,5 @@
 -- t3courier.nvim is a local git submodule at pack/local/start/t3courier.nvim.
--- This config enables it only when T3 MCP credentials are present.
--- Credentials come from ~/.config/nvim/.env (gitignored) or exported T3_* vars.
-local MCP = require('t3courier.mcp')
-MCP.load_env()
-if not MCP.configured() then return end
-
+-- setup() installs the pairing commands even before credentials exist; the
+-- send keymaps activate as soon as the plugin is paired (see :T3CourierPair).
+-- The token is read from stdpath('data')/t3courier/credentials.json, never .env.
 require('t3courier').setup()
