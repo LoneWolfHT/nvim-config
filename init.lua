@@ -658,24 +658,28 @@ do
   -- Registers the `:Pick lsp_symbols` picker (also mapped to `gO` in Section 5).
   require('custom.lsp_symbols')
 
-  -- If a nerd font is available, load the icons module for pretty icons in various plugins.
+  -- If a nerd font is available, load the icons modules for pretty icons in various plugins.
   if vim.g.have_nerd_font then
+    vim.pack.add { gh 'nvim-tree/nvim-web-devicons' }
+    require('nvim-web-devicons').setup {}
     require('mini.icons').setup {
       extension = {
         eta = { glyph = '', hl = 'MiniIconsGreen' },
       },
     }
-    -- Used for backwards compatibility with plugins that require `nvim-web-devicons` (e.g. telescope.nvim)
-    MiniIcons.mock_nvim_web_devicons()
   end
 
   -- [[ nvim-cokeline ]]
-  --  Buffer tabs: current-tab buffers first, unfocused buffers dimmed.
+  --  Buffer tabs: grouped only when a split shows several, unfocused dimmed.
   vim.pack.add { gh 'willothy/nvim-cokeline' }
 
   local get_hl = require('cokeline.hlgroups').get_hl_attr
-  local function in_current_tab(bufnr)
-    return vim.tbl_contains(vim.fn.tabpagebuflist(), bufnr)
+  local function current_tab_buffers()
+    local bufs = {}
+    for _, bufnr in ipairs(vim.fn.tabpagebuflist()) do
+      if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].buflisted then bufs[#bufs + 1] = bufnr end
+    end
+    return bufs
   end
 
   local function tab_fg(buf)
@@ -699,9 +703,16 @@ do
     }
   end
 
+  -- cokeline supplies a path prefix only when filenames collide.
+  local prefix = {
+    text = function(buf) return buf.unique_prefix end,
+    fg = get_hl('Comment', 'fg'),
+    truncation = { priority = 4 },
+  }
+
   local components = {
     {
-      text = '▏',
+      text = '▍',
       fg = bar_color,
       bg = tab_bg,
       truncation = { priority = 50 },
@@ -713,21 +724,26 @@ do
   }
   if vim.g.have_nerd_font then
     table.insert(components, 3, {
-      text = function(buf) return buf.devicon.icon .. ' ' end,
+      text = function(buf) return buf.devicon.icon end,
       fg = function(buf)
         if not buf.is_focused then return get_hl('Comment', 'fg') end
         return buf.devicon.color ~= '' and buf.devicon.color or nil
       end,
       truncation = { priority = 3 },
     })
+    table.insert(components, 4, prefix)
+  else
+    table.insert(components, 3, prefix)
   end
 
   require('cokeline').setup {
     show_if_buffers_are_at_least = 1,
     buffers = {
       new_buffers_position = function(a, b)
-        local a_here = in_current_tab(a.number)
-        local b_here = in_current_tab(b.number)
+        local here = current_tab_buffers()
+        if #here < 2 then return a.number < b.number end
+        local a_here = vim.tbl_contains(here, a.number)
+        local b_here = vim.tbl_contains(here, b.number)
         if a_here ~= b_here then return a_here end
         return a.number < b.number
       end,
