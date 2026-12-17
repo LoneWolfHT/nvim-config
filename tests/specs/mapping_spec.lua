@@ -22,6 +22,17 @@ local ok, err = pcall(function()
   assert(indicator:match 'tabs%[%d+%]' or indicator:match 'spaces%[%d+%]', 'indent indicator missing')
   assert(vim.fn.exists ':IndentConvert' == 2 and vim.fn.exists ':IndentToggle' == 2, 'convert commands')
   assert(vim.fn.exists ':CursorHelp' == 2, 'CursorHelp command')
+
+  vim.cmd.edit '/tmp/opencode/statusline_fileinfo.lua'
+  local si = require('mini.statusline')
+  vim.o.columns = 200
+  local wide = si.section_fileinfo { trunc_width = 120 }
+  assert(wide:find('[unix]', 1, true), 'format missing when wide: ' .. wide)
+  vim.o.columns = 130
+  local narrow = si.section_fileinfo { trunc_width = 120 }
+  assert(not narrow:find('[unix]', 1, true), 'format not hidden: ' .. narrow)
+  assert(narrow:find('0B', 1, true) or narrow:find('KiB', 1, true), 'size dropped: ' .. narrow)
+  vim.o.columns = 200
 end)
 if not ok then
   print('FAIL: ' .. tostring(err))

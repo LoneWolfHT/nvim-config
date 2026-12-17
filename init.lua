@@ -795,6 +795,18 @@ do
   -- Indent indicator; :IndentConvert / :IndentToggle convert the buffer.
   indent_status.setup()
 
+  -- Drop "<encoding>[<format>]" before the filename starts losing room to the
+  -- right-hand sections; filetype and size stay until mini's own truncation.
+  local default_fileinfo = statusline.section_fileinfo
+  ---@diagnostic disable-next-line: duplicate-set-field
+  statusline.section_fileinfo = function(args)
+    local info = default_fileinfo(args)
+    if statusline.is_truncated(160) and not statusline.is_truncated(args.trunc_width) then
+      info = info:gsub('[%w%-]*%[%w+%]%s+', '')
+    end
+    return info
+  end
+
   -- Keep the indent indicator and its padding on the fileinfo background.
   -- mini.statusline pads each group with a space in the group's highlight; the
   -- default mode highlight is linked to reversed Cursor, which makes that space
