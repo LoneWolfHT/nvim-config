@@ -539,8 +539,10 @@ do
   vim.pack.add { gh 'folke/which-key.nvim' }
 
   require('which-key').setup {
-    -- Delay between pressing a key and opening which-key (milliseconds)
-    delay = 0,
+    -- Wait as long as a mapping sequence before opening the popup. A shorter
+    -- delay lets which-key's nowait prefix triggers fire ahead of fast
+    -- sequences like <leader>ca or mini.surround's sa/sd/sr.
+    delay = vim.o.timeoutlen,
     icons = { mappings = vim.g.have_nerd_font },
     -- Auto triggers never fire on single lowercase letters (only `g` and `z`
     -- are safe upstream), so register `s` explicitly to get the [S]urround
