@@ -366,9 +366,7 @@ do
     command = 'checktime',
   })
 
-  vim.api.nvim_create_autocmd('FileChangedShellPost', {
-    callback = function() vim.notify('File changed on disk. Buffer reloaded.', vim.log.levels.WARN) end,
-  })
+  -- livemerge.nvim shows what changed, and keeps unsaved changes.
 
   -- Stock gzip unconditionally decompresses by extension and errors (the
   -- "Press ENTER" prompt) when the decompressor is missing or the data is
