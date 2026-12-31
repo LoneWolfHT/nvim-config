@@ -17,22 +17,10 @@ require('quilt').setup {
   },
 }
 
--- Lines that matched a grep get a faint wash, halfway between the Normal and CursorLine
--- backgrounds (CursorLine alone would be full-width and indistinguishable under the cursor).
+-- Lines that matched a grep get the CursorLine background, but only as far as their last
+-- character (see the extmarks in decor.render below).
 local function set_grep_hl()
-  local normal = vim.api.nvim_get_hl(0, { name = 'Normal', link = false })
-  local cursor = vim.api.nvim_get_hl(0, { name = 'CursorLine', link = false })
-  if normal.bg and cursor.bg then
-    local bg, place = 0, 65536
-    for _, shift in ipairs { 65536, 256, 1 } do
-      local a, b = math.floor(normal.bg / shift) % 256, math.floor(cursor.bg / shift) % 256
-      bg = bg + math.floor((a + b) / 2 + 0.5) * place
-      place = place / 256
-    end
-    vim.api.nvim_set_hl(0, 'QuiltGrepMatch', { bg = bg })
-  else
-    vim.api.nvim_set_hl(0, 'QuiltGrepMatch', { link = 'CursorLine' })
-  end
+  vim.api.nvim_set_hl(0, 'QuiltGrepMatch', { link = 'CursorLine' })
 end
 set_grep_hl()
 vim.api.nvim_create_autocmd('ColorScheme', {
