@@ -34,7 +34,8 @@ Personal Neovim config (kickstart.nvim fork). Requires Neovim >= 0.12 (`vim.pack
 
 There is no CI gate. Local specs live in `tests/`; run `sh tests/run.sh` (startup/syntax gates + headless specs, no external dependencies). Also useful:
 
-- Full startup: `nvim --headless -u "$HOME/.config/nvim/init.lua" -c 'qa!'` (check exit code and stderr).
+- Set `NVIM_TEST=1` whenever you start this config for a test or a script: it keeps player-one.nvim from loading, which would play sounds.
+- Full startup: `NVIM_TEST=1 nvim --headless -u "$HOME/.config/nvim/init.lua" -c 'qa!'` (check exit code and stderr).
 - Syntax only: `nvim --headless -u NONE -c 'lua assert(loadfile("init.lua"))' -c 'qa!'`.
 - `:checkhealth kickstart` checks Neovim >= 0.12 and required executables (`git`, `make`, `unzip`, `rg`).
 - Headless `-c` commands run before `VimEnter`, so `vim.lsp.enable()` does not re-trigger `FileType` and LSP-dependent behavior can silently no-op. Verify LSP changes interactively, or force `vim.cmd.doautoall('nvim.lsp.enable FileType')` in the test.
