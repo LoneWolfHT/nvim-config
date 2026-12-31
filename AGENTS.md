@@ -1,5 +1,7 @@
 # AGENTS.md
 
+> **AI-written.**
+
 Personal Neovim config (kickstart.nvim fork). Requires Neovim >= 0.12 (`vim.pack`, `vim.lsp.config`). `README.md` and `doc/` are stock kickstart docs; the live config is `init.lua` + `lua/`.
 
 - Responses should be concise and easy to understand: get to the point quickly, no filler.
