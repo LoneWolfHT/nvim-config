@@ -7,3 +7,6 @@
 [submodule "pack/local/start/t3courier.nvim"]
 	path = pack/local/start/t3courier.nvim
 	url = https://github.com/LoneWolfHT/t3courier.nvim.git
+[submodule "pack/local/start/luanti-tools.nvim"]
+	path = pack/local/start/luanti-tools.nvim
+	url = https://github.com/LoneWolfHT/luanti-tools.nvim.git

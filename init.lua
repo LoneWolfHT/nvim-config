@@ -563,6 +563,7 @@ do
       { '<leader>o', group = '[O]verlook (peek popups)' },
       { '<leader>t', group = '[T]ab / [T]oggle' },
       { '<leader>g', group = '[G]it' },
+      { '<leader>l', group = '[L]uanti' }, -- see custom/plugins/luanti.lua
       { '<leader>h', group = 'Git [H]unk', mode = { 'n', 'v' } }, -- Enable gitsigns recommended keymaps first
       { 's', group = '[S]urround (t: tag, f: fn, q: quotes)', mode = { 'n', 'x', 'o' } }, -- mini.surround (sa/sd/sr/sf/sF/sh + prev/next suffixes)
       { 'g', group = '[G]o to', mode = { 'n', 'o', 'x' } }, -- gO, gW, gS (mini.splitjoin) and the gr* LSP group below
@@ -1370,6 +1371,14 @@ do
     -- is silently skipped, and conform's "no formatters available" notice is
     -- disabled below.
     formatters_by_ft.eta = { 'prettier_eta' }
+  end
+
+  -- Lua in Luanti projects is formatted by Flint; `{}` leaves other Lua to the
+  -- stylua LSP server through `lsp_format = 'fallback'`.
+  local has_luanti, luanti_flint = pcall(require, 'luanti-tools.flint')
+  if has_luanti then
+    formatters.flint = luanti_flint.conform
+    formatters_by_ft.lua = function(bufnr) return luanti_flint.can_format(bufnr) and { 'flint' } or {} end
   end
 
   require('conform').setup {
