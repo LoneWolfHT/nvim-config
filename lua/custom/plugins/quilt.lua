@@ -16,6 +16,29 @@ require('quilt').setup {
     drop = '<leader>ex',
   },
 }
+
+-- Lines that matched a grep get a faint wash, halfway between the Normal and CursorLine
+-- backgrounds (CursorLine alone would be full-width and indistinguishable under the cursor).
+local function set_grep_hl()
+  local normal = vim.api.nvim_get_hl(0, { name = 'Normal', link = false })
+  local cursor = vim.api.nvim_get_hl(0, { name = 'CursorLine', link = false })
+  if normal.bg and cursor.bg then
+    local bg, place = 0, 65536
+    for _, shift in ipairs { 65536, 256, 1 } do
+      local a, b = math.floor(normal.bg / shift) % 256, math.floor(cursor.bg / shift) % 256
+      bg = bg + math.floor((a + b) / 2 + 0.5) * place
+      place = place / 256
+    end
+    vim.api.nvim_set_hl(0, 'QuiltGrepMatch', { bg = bg })
+  else
+    vim.api.nvim_set_hl(0, 'QuiltGrepMatch', { link = 'CursorLine' })
+  end
+end
+set_grep_hl()
+vim.api.nvim_create_autocmd('ColorScheme', {
+  group = vim.api.nvim_create_augroup('custom_quilt_grep_hl', { clear = true }),
+  callback = set_grep_hl,
+})
 -- These work anywhere and open a new quilt.
 vim.keymap.set('n', '<leader>er', '<cmd>Quilt refs<CR>', { desc = 'Quilt: [R]eferences' })
 vim.keymap.set('n', '<leader>eq', '<cmd>Quilt<CR>', { desc = 'Quilt: [Q]uickfix list' })
@@ -77,9 +100,52 @@ local function function_around(buf, first, stop)
 end
 
 local sources = require 'quilt.sources'
+
+-- Grep hits are tagged as they come back, and to_ranges records each tagged hit's rows
+-- against its source buffer. The first decor.render of the new quilt claims the set, so
+-- later renders (refresh, expand, edits) keep drawing the same matches.
+local pending_matches = {} ---@type table<integer, boolean>[][]
+local matches_by_qbuf = {} ---@type table<integer, table<integer, boolean>[]>
+local grep = sources.grep
+sources.grep = function(pattern, opts, cb)
+  grep(pattern, opts, function(hits, err)
+    if hits then
+      for _, hit in ipairs(hits) do
+        hit.quilt_grep = true
+      end
+    end
+    cb(hits, err)
+  end)
+end
+
 local to_ranges = sources.to_ranges
 sources.to_ranges = function(hits, context)
   local ranges, created = to_ranges(hits, 0)
+  local matches ---@type table<integer, boolean>[]?
+  local by_name
+  for _, hit in ipairs(hits) do
+    if hit.quilt_grep then
+      hit.quilt_grep = nil
+      by_name = by_name or {}
+      if not by_name[hit.path or ''] then
+        for _, b in ipairs(vim.api.nvim_list_bufs()) do
+          by_name[vim.api.nvim_buf_get_name(b)] = b
+        end
+      end
+      local src = hit.bufnr and vim.api.nvim_buf_is_valid(hit.bufnr) and hit.bufnr or by_name[hit.path or '']
+      if src and vim.api.nvim_buf_is_loaded(src) then
+        local n = vim.api.nvim_buf_line_count(src)
+        local first = math.min(math.max(hit.row, 0), n - 1)
+        local stop = math.min(math.max(hit.end_row or hit.row + 1, first + 1), n)
+        matches = matches or {}
+        matches[src] = matches[src] or {}
+        for row = first, stop - 1 do
+          matches[src][row] = true
+        end
+      end
+    end
+  end
+  if matches and #ranges > 0 then pending_matches[#pending_matches + 1] = matches end
   for _, range in ipairs(ranges) do
     local first, stop = range.start, range.start + range.count
     local start, end_row = function_around(range.src, first, stop)
@@ -96,6 +162,7 @@ end
 local decor = require 'quilt.decor'
 local render = decor.render
 local ns = vim.api.nvim_create_namespace 'quilt.decor.headers'
+local grep_ns = vim.api.nvim_create_namespace 'quilt.decor.grep_matches'
 decor.render = function(qbuf, spans)
   render(qbuf, spans)
   if not vim.api.nvim_buf_is_valid(qbuf) then return end
@@ -116,6 +183,37 @@ decor.render = function(qbuf, spans)
         virt_lines_above = true,
         virt_lines_leftcol = true,
       })
+    end
+  end
+  -- Wash the lines that matched the grep. end_col stops at the last character, so the
+  -- wash doesn't run off into the empty space past the text like 'cursorline' does.
+  -- Priority below treesitter (125) keeps its foregrounds; only the background is ours.
+  if not matches_by_qbuf[qbuf] and pending_matches[1] then
+    matches_by_qbuf[qbuf] = table.remove(pending_matches, 1)
+    vim.api.nvim_create_autocmd('BufWipeout', {
+      buffer = qbuf,
+      once = true,
+      callback = function() matches_by_qbuf[qbuf] = nil end,
+    })
+  end
+  vim.api.nvim_buf_clear_namespace(qbuf, grep_ns, 0, -1)
+  local matched = matches_by_qbuf[qbuf]
+  if matched then
+    for _, span in ipairs(spans) do
+      local rows = span.count > 0 and matched[span.src]
+      if rows then
+        local lines = vim.api.nvim_buf_get_lines(qbuf, span.q_start, span.q_start + span.count, false)
+        for i, line in ipairs(lines) do
+          if rows[span.src_start + i - 1] and #line > 0 then
+            vim.api.nvim_buf_set_extmark(qbuf, grep_ns, span.q_start + i - 1, 0, {
+              end_row = span.q_start + i - 1,
+              end_col = #line,
+              hl_group = 'QuiltGrepMatch',
+              priority = 100,
+            })
+          end
+        end
+      end
     end
   end
 end
