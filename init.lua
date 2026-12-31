@@ -594,6 +594,7 @@ do
     spec = {
       { '<leader>s', group = '[S]earch', mode = { 'n', 'v' } },
       { '<leader>o', group = '[O]verlook (peek popups)' },
+      { '<leader>c', group = 'T3 [C]ourier', mode = { 'n', 'x' } },
       { '<leader>t', group = '[T]ab / [T]oggle' },
       { '<leader>g', group = '[G]it' },
       { '<leader>l', group = '[L]uanti' }, -- see custom/plugins/luanti.lua
@@ -685,7 +686,25 @@ do
   vim.pack.add { gh 'nvim-mini/mini.nvim' }
 
   require('mini.trailspace').setup()
-  require('mini.starter').setup()
+  local starter = require('mini.starter')
+  starter.setup {
+    items = {
+      starter.sections.recent_files(5, false, false),
+      function()
+        local has_courier, courier = pcall(require, 't3courier')
+        if not has_courier then return {} end
+        local items = vim.tbl_map(function(thread)
+          local name = vim.fn.strcharpart(thread.title, 0, 60)
+          if name ~= thread.title then name = name .. '…' end
+          if thread.project then name = name .. ' · ' .. thread.project end
+          return { name = name, section = 'T3 Code', action = thread.open }
+        end, courier.recent(3))
+        items[#items + 1] = { name = 'T3 threads', section = 'T3 Code', action = courier.pick_recent }
+        return items
+      end,
+      starter.sections.builtin_actions(),
+    },
+  }
   require('mini.splitjoin').setup()
   require('mini.move').setup()
   -- Free <CR> for selection in pickers: 2d jump moves to <leader><CR>.
