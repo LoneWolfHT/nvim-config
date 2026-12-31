@@ -717,6 +717,7 @@ do
     for _, bufnr in ipairs(vim.fn.tabpagebuflist()) do
       if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].buflisted then bufs[#bufs + 1] = bufnr end
     end
+    table.sort(bufs) -- cokeline orders buffers by number, not by window order
     return bufs
   end
 
@@ -757,8 +758,18 @@ do
     },
     padding(4),
     { text = function(buf) return buf.filename end },
-    { text = function(buf) return buf.is_modified and '● ' or '' end },
+    { text = ' ' },
+    { text = function(buf) return buf.is_modified and '●' or '' end },
     padding(5),
+    {
+      text = function(buf)
+        local here = current_tab_buffers()
+        return #here > 0 and buf.number == here[#here] and ' - ' or ''
+      end,
+      fg = function() return get_hl('Comment', 'fg') end,
+      bg = function() return get_hl('Normal', 'bg') end,
+      on_click = function() end, -- inert separator
+    },
   }
   if vim.g.have_nerd_font then
     table.insert(components, 3, {
@@ -791,6 +802,48 @@ do
       bg = tab_bg,
     },
     components = components,
+    tabs = {
+      placement = 'left',
+      components = {
+        {
+          text = function(tab)
+            if #vim.api.nvim_list_tabpages() < 2 then return '' end
+            local name = vim.t[tab.number] and vim.t[tab.number].t3_name
+            if not name then
+              local win = vim.api.nvim_tabpage_is_valid(tab.number)
+                and vim.api.nvim_tabpage_get_win(tab.number) or nil
+              local buf = win and vim.api.nvim_win_get_buf(win)
+              name = buf and vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ':t') or ''
+            end
+            if name == '' then name = 'tab' end
+            local named = vim.t[tab.number] and vim.t[tab.number].t3_name
+            local limit = named and 20 or 5
+            if vim.fn.strdisplaywidth(name) > limit then
+              while vim.fn.strcharlen(name) > 0 and vim.fn.strdisplaywidth(name .. '…') > limit do
+                name = vim.fn.strcharpart(name, 0, vim.fn.strcharlen(name) - 1)
+              end
+              name = name .. '…'
+            end
+            return (' %d %s '):format(tab.index, name)
+          end,
+          fg = function(tab)
+            return get_hl(tab.is_active and 'TabLineSel' or 'Comment', 'fg')
+          end,
+          bg = function(tab)
+            return get_hl(tab.is_active and 'TabLineSel' or 'Normal', 'bg')
+          end,
+        },
+        {
+          text = function(tab)
+            if #vim.api.nvim_list_tabpages() < 2 then return '' end
+            return tab.is_last and '│' or ''
+          end,
+          fg = function() return get_hl('Comment', 'fg') end,
+          bg = function() return get_hl('Normal', 'bg') end,
+          on_click = function() end, -- inert separator, not a clickable tab
+        },
+      },
+    },
   }
 
   -- Cokeline re-sorts on every redraw; redraw on tab switches so the
