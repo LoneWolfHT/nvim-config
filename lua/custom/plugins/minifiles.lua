@@ -1,7 +1,7 @@
 -- by LandarVargan (AI-written), MIT
 -- mini.files: on-demand floating file explorer (replaces neo-tree).
--- No sidebar and no directory hijacking (`nvim .` stays a plain netrw
--- buffer): it opens via `\`, rooted at the current file. Dotfiles and
+-- No sidebar: `nvim .` replaces netrw with the explorer at startup, and `\`
+-- toggles it elsewhere, rooted at the current file. Dotfiles and
 -- gitignored entries stay visible but are dimmed with `MiniFilesIgnored`.
 -- `.git` is hidden outright (the explorer can delete/rename entries).
 local MiniFiles = require 'mini.files'
@@ -145,7 +145,7 @@ local function is_dimmed(fs_entry)
 end
 
 MiniFiles.setup {
-  -- Never hijack directory buffers; netrw keeps handling `nvim <dir>`.
+  -- Do not replace netrw generally; `nvim .` is handled by the VimEnter hook below.
   options = { use_as_default_explorer = false },
   content = {
     -- `.git` stays hidden (old neo-tree `never_show`); everything else
@@ -235,3 +235,53 @@ vim.keymap.set('n', '\\', function()
     MiniFiles.open(path, false)
   end
 end, { desc = 'MiniFiles toggle at current file' })
+
+-- `nvim .` normally opens a netrw directory buffer. Replace it with mini.files
+-- at startup: the netrw buffer is dropped and the target window behind the
+-- floating explorer is left empty, so only the explorer is visible.
+vim.api.nvim_create_autocmd('VimEnter', {
+  once = true,
+  callback = function()
+    if vim.fn.has('ttyin') ~= 1 then return end
+    local args = vim.fn.argv()
+    if #args ~= 1 or args[1] ~= '.' then return end
+    local dir = vim.fn.fnamemodify('.', ':p')
+    local explorer_tab = vim.api.nvim_get_current_tabpage()
+    local netrw_win = vim.api.nvim_get_current_win()
+    local netrw_buf = vim.api.nvim_win_get_buf(netrw_win)
+    -- Only replace the directory buffer; `-c 'edit file'` may already have
+    -- changed it (netrw on 0.12, built-in dir.lua on 0.13).
+    if vim.fn.isdirectory(vim.api.nvim_buf_get_name(netrw_buf)) ~= 1 then return end
+
+    -- A screen too small for the float (e.g. a huge cmdheight) must not
+    -- abort VimEnter with an uncaught error.
+    if not pcall(MiniFiles.open, dir, false) then return end
+    vim.schedule(function()
+      local state = MiniFiles.get_explorer_state()
+      if not state or #state.windows == 0 then return end
+      local explorer_win = state.windows[1].win_id
+      if not vim.api.nvim_win_is_valid(explorer_win)
+          or not vim.api.nvim_win_is_valid(netrw_win) then return end
+
+      -- Keep the normal window (mini.files' target) but drop the netrw buffer:
+      -- the floating explorer covers it, and opened files land here. Closing it
+      -- would make Neovim create an empty window and mini.files close on focus
+      -- loss, which is why the explorer only flashed at startup.
+      local empty = vim.api.nvim_create_buf(false, false)
+      vim.api.nvim_win_set_buf(netrw_win, empty)
+      if vim.api.nvim_buf_is_valid(netrw_buf) then
+        pcall(vim.api.nvim_buf_delete, netrw_buf, { force = true })
+      end
+      if vim.api.nvim_get_current_tabpage() == explorer_tab
+          and vim.api.nvim_get_current_win() == netrw_win then
+        vim.api.nvim_set_current_win(explorer_win)
+      end
+    end)
+  end,
+})
+
+-- After the startup explorer closes, later `\` toggles use the normal target.
+vim.api.nvim_create_autocmd('User', {
+  pattern = 'MiniFilesExplorerClose',
+  callback = function() target_win = nil end,
+})
