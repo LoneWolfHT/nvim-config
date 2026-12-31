@@ -263,14 +263,45 @@ do
   -- Move text between Neovim's registers and the system clipboard, since
   --  automatic clipboard syncing is disabled in Section 1. `:let` copies the
   --  source register's contents and type, so linewise yanks stay linewise.
-  vim.keymap.set('n', '<leader>y', '<cmd>let @+ = @"<CR>', { desc = 'Put unnamed register in system clipboard' })
-  vim.keymap.set('n', '<leader>Y', '<cmd>let @+ = @0<CR>', { desc = 'Put last yank in system clipboard' })
+  --  `:let` says nothing, so report what was copied, as a yank does.
+  local function register_size(name) -- '3 lines', or nil when it is empty
+    local lines = vim.fn.getreg(name, 1, true)
+    local kind = vim.fn.getregtype(name)
+    if #lines == 0 or (#lines == 1 and lines[1] == '' and kind == 'v') then return end
+    local count, unit = #lines, 'line'
+    if kind == 'v' and #lines == 1 then count, unit = vim.fn.strchars(lines[1], 1), 'character' end
+    local block = kind:sub(1, 1) == '\22' and 'block of ' or ''
+    return ('%s%d %s%s'):format(block, count, unit, count == 1 and '' or 's')
+  end
+  local function copy_register(from, to, done)
+    local size = register_size(from)
+    if not size then
+      vim.api.nvim_echo({ { 'Nothing to copy: ' .. (from == '+' and 'the clipboard' or 'the register') .. ' is empty', 'WarningMsg' } }, false, {})
+      return
+    end
+    local ok, err = pcall(vim.cmd, ('let @%s = @%s'):format(to, from))
+    if not ok then
+      vim.api.nvim_echo({ { tostring(err), 'ErrorMsg' } }, false, {})
+      return
+    end
+    vim.api.nvim_echo({ { size .. ' ' .. done } }, false, {})
+  end
+  vim.keymap.set('n', '<leader>y', function() copy_register('"', '+', 'yanked to the clipboard') end, { desc = 'Put unnamed register in system clipboard' })
+  vim.keymap.set('n', '<leader>Y', function() copy_register('0', '+', 'yanked to the clipboard') end, { desc = 'Put last yank in system clipboard' })
 
   -- Paste the last yank from register 0; plain `p` keeps using the unnamed
   -- register, which deletes and visual pastes also write to.
-  vim.keymap.set('n', '<leader>p', '"0p', { desc = '[P]aste last yank' })
+  vim.keymap.set('n', '<leader>p', function()
+    local size, times = register_size '0', vim.v.count1
+    if size and vim.bo.modifiable then
+      if times > 1 then size = ('%d x %s'):format(times, size) end
+      -- After the paste, whose own message only comes with three lines or more.
+      vim.schedule(function() vim.api.nvim_echo({ { size .. ' pasted from the last yank' } }, false, {}) end)
+    end
+    return '"0p'
+  end, { expr = true, desc = '[P]aste last yank' })
   -- Load the clipboard into the unnamed register, so a plain `p` pastes it.
-  vim.keymap.set('n', '<leader>P', '<cmd>let @" = @+<CR>', { desc = 'Put system clipboard in unnamed register' })
+  vim.keymap.set('n', '<leader>P', function() copy_register('+', '"', 'loaded from the clipboard, paste with p') end, { desc = 'Put system clipboard in unnamed register' })
 
   -- Keep visual selections after indenting, so `>`/`<` can be repeated.
   vim.keymap.set('v', '<', '<gv', { desc = 'Dedent and keep selection' })

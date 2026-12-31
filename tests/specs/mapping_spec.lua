@@ -23,6 +23,34 @@ local ok, err = pcall(function()
   assert(vim.fn.exists ':IndentConvert' == 2 and vim.fn.exists ':IndentToggle' == 2, 'convert commands')
   assert(vim.fn.exists ':CursorHelp' == 2, 'CursorHelp command')
 
+  -- Register keys say what they did.
+  local echo, said = vim.api.nvim_echo, nil
+  vim.api.nvim_echo = function(chunks) said = chunks[1][1] end
+  local clip = { { '' }, 'v' }
+  vim.g.clipboard = {
+    name = 'test',
+    copy = { ['+'] = function(lines, kind) clip = { lines, kind } end, ['*'] = function() end },
+    paste = { ['+'] = function() return clip end, ['*'] = function() return clip end },
+  }
+  vim.cmd.enew()
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'one two', 'b', 'c' })
+  local function says(keys, expected)
+    said = nil
+    vim.api.nvim_feedkeys(vim.keycode(keys), 'xt', false)
+    vim.wait(200, function() return said ~= nil end, 5)
+    assert(said == expected, ('%s said %s'):format(keys, tostring(said)))
+  end
+  says('"zyy<Space>P', 'Nothing to copy: the clipboard is empty')
+  says('gg3yy<Space>y', '3 lines yanked to the clipboard')
+  assert(clip[2] == 'V' and clip[1][1] == 'one two', 'linewise yank reaches the clipboard')
+  says('ggyiw<Space>Y', '3 characters yanked to the clipboard')
+  says('2<Space>p', '2 x 3 characters pasted from the last yank')
+  assert(vim.api.nvim_get_current_line() == 'ooneonene two', 'paste of register 0')
+  says('<Space>P', '3 characters loaded from the clipboard, paste with p')
+  assert(vim.fn.getreg '"' == 'one', 'clipboard in the unnamed register')
+  vim.api.nvim_echo = echo
+  vim.cmd 'bwipeout!'
+
   vim.cmd.edit '/tmp/opencode/statusline_fileinfo.lua'
   local si = require('mini.statusline')
   vim.o.columns = 200
