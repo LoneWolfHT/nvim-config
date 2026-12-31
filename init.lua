@@ -129,6 +129,10 @@ do
     vim.pack.update()
   end, {})
 
+  vim.api.nvim_create_user_command('Q', function(opts)
+    vim.cmd('qall' .. (opts.bang and '!' or ''))
+  end, { bang = true, desc = 'Quit all windows (alias of :qall)' })
+
   require 'custom.cursor_help'
 
   vim.api.nvim_create_autocmd("BufReadPost", {
