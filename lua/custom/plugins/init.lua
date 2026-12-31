@@ -158,6 +158,24 @@ local buffer_keymaps = {
   { 'n', '<s-tab>', bprevious_cmd, { desc = 'Previous buffer' } },
 }
 
+-- Diffview's keys for resolving merge conflicts are on <leader>c by default, in
+-- every diff and with nowait, which hides the T3 Courier keys there (init.lua).
+-- They are on <leader>x instead, like Diffview's own ]x / [x / dx.
+local conflict_file_keymaps = {}
+local conflict_keymaps = {}
+for key, side in pairs { o = 'ours', t = 'theirs', b = 'base', a = 'all' } do
+  local upper = key:upper()
+  vim.list_extend(conflict_file_keymaps, {
+    { 'n', '<leader>c' .. upper, false },
+    { 'n', '<leader>x' .. upper, actions.conflict_choose_all(side), { desc = 'Conflicts in the whole file: take ' .. side } },
+  })
+  vim.list_extend(conflict_keymaps, {
+    { 'n', '<leader>c' .. key, false },
+    { 'n', '<leader>x' .. key, actions.conflict_choose(side), { desc = 'Conflict: take ' .. side } },
+  })
+end
+vim.list_extend(conflict_keymaps, conflict_file_keymaps)
+
 require('diffview').setup {
   enhanced_diff_hl = false, -- Show old-side insertions as deletions, like VSCode
   use_icons = true,
@@ -210,7 +228,7 @@ require('diffview').setup {
     -- and Diffview installs its maps with nowait=true, so its exact
     -- buffer-local <leader>b would fire immediately and swallow the global
     -- <leader>bd etc. Toggle files stays on <leader>gt.
-    view = vim.list_extend({
+    view = vim.list_extend(vim.list_extend({
       { 'n', '<leader>b', false },
       { 'n', 'q', actions.close, { desc = 'Close diff view' } },
       { { 'n', 'x' }, '<leader>hs', diffview_helpers.stage_hunk, { desc = 'Stage hunk' } },
@@ -222,10 +240,10 @@ require('diffview').setup {
       -- Telescope-style horizontal scroll (also available from the file lists).
       { 'n', '<c-f>', scroll_view_left, { desc = 'Scroll view left' } },
       { 'n', '<c-k>', scroll_view_right, { desc = 'Scroll view right' } },
-    }, wheel_keymaps),
+    }, wheel_keymaps), conflict_keymaps),
     file_panel = vim.list_extend(
       vim.list_extend(
-        vim.list_extend({
+        vim.list_extend(vim.list_extend({
           { 'n', '<leader>b', false },
           { 'n', 'q', actions.close, { desc = 'Close diff view' } },
           -- Next/previous file with preview, staying in the panel: this is
@@ -236,7 +254,7 @@ require('diffview').setup {
           -- cursor-down/up applied) — these are new maps, not replacements.
           { 'n', '<C-n>', actions.select_next_entry, { desc = 'Open the diff for the next file' } },
           { 'n', '<C-p>', actions.select_prev_entry, { desc = 'Open the diff for the previous file' } },
-        }, wheel_keymaps),
+        }, conflict_file_keymaps), wheel_keymaps),
         panel_scroll_keymaps
       ),
       buffer_keymaps

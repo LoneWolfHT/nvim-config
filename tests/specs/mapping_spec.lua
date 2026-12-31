@@ -51,6 +51,15 @@ local ok, err = pcall(function()
   vim.api.nvim_echo = echo
   vim.cmd 'bwipeout!'
 
+  -- T3 Courier has <leader>c to itself in diffs; conflicts are on <leader>x.
+  local maps = require('diffview.config').get_config().keymaps
+  for _, group in ipairs { 'view', 'file_panel', 'file_history_panel' } do
+    for _, map in ipairs(maps[group]) do
+      assert(not map[2]:lower():find('<leader>c', 1, true), group .. ' shadows ' .. map[2])
+    end
+  end
+  assert(vim.iter(maps.view):any(function(map) return map[2] == '<leader>xo' end), 'conflict keys')
+
   vim.cmd.edit '/tmp/opencode/statusline_fileinfo.lua'
   local si = require('mini.statusline')
   vim.o.columns = 200
