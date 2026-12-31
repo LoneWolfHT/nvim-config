@@ -114,7 +114,11 @@ end
 -- defaults ('<c-b>'/'<c-f>' scroll_view): its keymap merge dedupes by raw lhs
 -- string, so '<C-b>' would leave both maps installed with the winner
 -- decided by application order.
-local panel_scroll_keymaps = {
+local panel_view_keymaps = {
+  { 'n', '<cr>', diffview_helpers.select_entry, { desc = 'Open the diff for the selected entry' } },
+  { 'n', 'o', diffview_helpers.select_entry, { desc = 'Open the diff for the selected entry' } },
+  { 'n', 'l', diffview_helpers.select_entry, { desc = 'Open the diff for the selected entry' } },
+  { 'n', '<2-LeftMouse>', diffview_helpers.select_entry, { desc = 'Open the diff for the selected entry' } },
   { 'n', '<C-u>', diffview_helpers.scroll_view_smooth(-0.5, 250), { desc = 'Scroll view up (half page)' } },
   { 'n', '<C-d>', diffview_helpers.scroll_view_smooth(0.5, 250), { desc = 'Scroll view down (half page)' } },
   { 'n', '<c-b>', diffview_helpers.scroll_view_smooth(-1, 450), { desc = 'Scroll view up (full page)' } },
@@ -207,15 +211,15 @@ require('diffview').setup {
     diff_buf_read = function()
       -- Undo global options that make the diff look unlike VSCode's editor.
       vim.opt_local.list = false
-      vim.opt_local.wrap = false
+      vim.opt_local.wrap = true -- long lines stay readable without scrolling sideways
       vim.opt_local.relativenumber = false
       vim.opt_local.signcolumn = 'no'
       vim.wo.foldtext = "v:lua.require('custom.diffview').foldtext()"
     end,
     -- Precognition's motion hints are distracting in a diff; hide them while
     -- the view is active and restore them when leaving or closing it.
-    -- Colour the old side of the diff red (the shared Diff* groups are green).
-    view_post_layout = diffview_helpers.use_old_side_highlights,
+    -- Colour the old side of the diff red and the new one green.
+    view_post_layout = diffview_helpers.use_side_highlights,
     view_enter = diffview_helpers.hide_precognition,
     view_leave = diffview_helpers.restore_precognition,
     view_closed = diffview_helpers.restore_precognition,
@@ -255,7 +259,7 @@ require('diffview').setup {
           { 'n', '<C-n>', actions.select_next_entry, { desc = 'Open the diff for the next file' } },
           { 'n', '<C-p>', actions.select_prev_entry, { desc = 'Open the diff for the previous file' } },
         }, conflict_file_keymaps), wheel_keymaps),
-        panel_scroll_keymaps
+        panel_view_keymaps
       ),
       buffer_keymaps
     ),
@@ -269,7 +273,7 @@ require('diffview').setup {
           { 'n', '<C-n>', actions.select_next_entry, { desc = 'Open the diff for the next entry' } },
           { 'n', '<C-p>', actions.select_prev_entry, { desc = 'Open the diff for the previous entry' } },
         }, wheel_keymaps),
-        panel_scroll_keymaps
+        panel_view_keymaps
       ),
       buffer_keymaps
     ),
@@ -277,9 +281,11 @@ require('diffview').setup {
 }
 
 vim.keymap.set('n', '<leader>gd', '<cmd>DiffviewOpen<cr>', { desc = 'Open git [d]iff view' })
+vim.keymap.set('n', '<leader>gb', diffview_helpers.open_current_file, { desc = 'Open git diff view of the current [b]uffer' })
 vim.keymap.set('n', '<leader>gD', '<cmd>DiffviewOpen HEAD<cr>', { desc = 'Diff working tree against HEAD' })
 vim.keymap.set('n', '<leader>gf', '<cmd>DiffviewFileHistory %<cr>', { desc = 'File [h]istory for current file' })
 vim.keymap.set('n', '<leader>gF', '<cmd>DiffviewFileHistory<cr>', { desc = 'File [h]istory for repository' })
 vim.keymap.set('n', '<leader>gc', '<cmd>DiffviewClose<cr>', { desc = 'Close diff view' })
 vim.keymap.set('n', '<leader>gt', '<cmd>DiffviewToggleFiles<cr>', { desc = 'Toggle git diff view file panel' })
+vim.keymap.set('n', '<leader>gs', diffview_helpers.toggle_one_side, { desc = 'Show one [s]ide of the diff, or both' })
 

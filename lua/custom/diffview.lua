@@ -204,7 +204,10 @@ function M.scroll_view_smooth(distance, duration)
     local target = diff_target_win()
     local ok, neoscroll = pcall(require, 'neoscroll')
     if target and ok and neoscroll.scroll then
-      local ok_scroll = pcall(neoscroll.scroll, distance, { move_cursor = false, duration = duration, winid = target })
+      -- The cursor of the diff goes along, like when scrolling in the diff itself.
+      -- Left behind, it lets the text scroll out at the end of the file, which
+      -- jumps back as soon as the window is entered.
+      local ok_scroll = pcall(neoscroll.scroll, distance, { move_cursor = true, duration = duration, winid = target })
       if ok_scroll then return end
     end
     actions.scroll_view(distance)()
@@ -282,28 +285,103 @@ function M.recenter_view(kind)
   end
 end
 
+-- Open the entry under the cursor in a file list. Diffview also reloads the one that
+-- is open already, which loses the scroll position.
+function M.select_entry()
+  local view = lib.get_current_view()
+  if view and view.panel:is_focused() and view.cur_layout:is_valid() then
+    local item = view.panel:get_item_at_cursor()
+    if item and item.files and view.panel.single_file then item = item.files[1] end
+    if item and item == view.cur_entry then return end
+  end
+  actions.select_entry()
+end
+
 -- VSCode labels collapsed unchanged regions with their line count.
 function M.foldtext()
   local count = vim.v.foldend - vim.v.foldstart + 1
   return ('  %d unchanged line%s'):format(count, count == 1 and '' or 's')
 end
 
--- Diffview colours both sides of a diff through the same Diff* groups, so the
--- green change/text tints also land on the old side. Rewrite the old side's
--- window highlight list to use the red variants instead. Called from the
--- `view_post_layout` hook, before entries copy `winopts` into their files.
-function M.use_old_side_highlights(view)
-  local old_side = view.winopts and view.winopts.diff2 and view.winopts.diff2.a
-  if not (old_side and type(old_side.winhl) == 'table') then return end
-
-  local remap = {
-    ['DiffChange:DiffviewDiffChange'] = 'DiffChange:DiffviewDiffChangeOld',
-    ['DiffText:DiffviewDiffText'] = 'DiffText:DiffviewDiffTextOld',
-  }
-
-  for i, mapping in ipairs(old_side.winhl) do
-    old_side.winhl[i] = remap[mapping] or mapping
+-- Diffview colours both sides of a diff through the theme's Diff* groups, which
+-- are faint and the same on both. Like VSCode, the old side is red and the new
+-- one green instead: lightly for a changed line, strongly for the words in it.
+local function mix(from, to, amount)
+  local out = 0
+  for shift = 16, 0, -8 do
+    local a, b = bit.band(bit.rshift(from, shift), 255), bit.band(bit.rshift(to, shift), 255)
+    out = out * 256 + math.floor(a + (b - a) * amount + 0.5)
   end
+  return out
+end
+
+local function set_highlights()
+  local dark = vim.o.background == 'dark'
+  local bg = vim.api.nvim_get_hl(0, { name = 'Normal', link = false }).bg or (dark and 0x000000 or 0xffffff)
+  for side, color in pairs { Old = 0xf85149, New = 0x2ea043 } do
+    vim.api.nvim_set_hl(0, 'CustomDiffLine' .. side, { bg = mix(bg, color, 0.32) })
+    vim.api.nvim_set_hl(0, 'CustomDiffText' .. side, { bg = mix(bg, color, 0.65) })
+  end
+end
+
+set_highlights()
+vim.api.nvim_create_autocmd('ColorScheme', {
+  group = vim.api.nvim_create_augroup('custom-diffview-colors', { clear = true }),
+  callback = set_highlights,
+})
+
+-- Called from the `view_post_layout` hook, before entries copy `winopts` into
+-- their files. DiffDelete is the filler for lines that only the other side has.
+function M.use_side_highlights(view)
+  local sides = view.winopts and view.winopts.diff2
+  if not sides then return end
+  for name, side in pairs { a = 'Old', b = 'New' } do
+    sides[name] = sides[name] or {}
+    sides[name].winhl = {
+      'DiffAdd:CustomDiffLine' .. side,
+      'DiffChange:CustomDiffLine' .. side,
+      'DiffText:CustomDiffText' .. side,
+      'DiffTextAdd:CustomDiffText' .. side,
+      'DiffDelete:DiffviewDiffDeleteDim',
+    }
+  end
+end
+
+-- Give the side with the cursor (the new one from the file list) all the room of
+-- both, or share it equally again. Diffview needs both windows, so the other side
+-- keeps one column, or one line when they are stacked. The file list keeps its size.
+function M.toggle_one_side()
+  local view = lib.get_current_view()
+  local layout = view and view.cur_layout
+  if not layout or not layout.a or not layout.b or layout.c or not layout:is_valid() then return notify 'not in a 2-way diff' end
+  local win, other = layout.b.id, layout.a.id
+  if vim.api.nvim_get_current_win() == other then
+    win, other = other, win
+  end
+  local stacked = vim.api.nvim_win_get_position(win)[2] == vim.api.nvim_win_get_position(other)[2]
+  local get = stacked and vim.api.nvim_win_get_height or vim.api.nvim_win_get_width
+  local set = stacked and vim.api.nvim_win_set_height or vim.api.nvim_win_set_width
+  local least = stacked and (vim.wo[other].winbar ~= '' and 2 or 1) or 1
+  local both = get(win) + get(other)
+  set(win, get(other) <= least and math.floor(both / 2) or both - least)
+end
+
+-- Diff only the current file, like a plain :DiffviewOpen but without the list.
+function M.open_current_file()
+  local path = vim.api.nvim_buf_get_name(0)
+  if vim.bo.buftype ~= '' or path == '' then return notify 'this buffer is not a file' end
+  local real = vim.uv.fs_realpath(path) or path
+  local ok, status = pcall(function()
+    return vim.system({ 'git', '--no-optional-locks', 'status', '--porcelain', '--', real },
+      { cwd = vim.fs.dirname(real), text = true }):wait()
+  end)
+  if not ok or status.code ~= 0 then return notify 'this file is not in a git repository' end
+  if status.stdout == '' then
+    return notify(vim.bo.modified and 'no saved changes in this file' or 'no changes in this file', vim.log.levels.INFO)
+  end
+  local before = lib.get_current_view()
+  vim.cmd.DiffviewOpen { args = { '--', vim.fn.fnameescape(real) } }
+  if lib.get_current_view() ~= before then vim.cmd.DiffviewToggleFiles() end
 end
 
 return M
