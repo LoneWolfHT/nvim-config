@@ -19,6 +19,8 @@ neoscroll.setup {
   duration_multiplier = 1.0, -- Global animation speed
   easing = 'linear', -- Constant speed (alternatives: sine, quadratic, cubic, ...)
   ignored_events = { 'WinScrolled', 'CursorMoved' },
+  -- Those events are lost, not delayed, so tell others (quilt.lua) when a scroll ends.
+  post_hook = function() vim.api.nvim_exec_autocmds('User', { pattern = 'NeoscrollPost' }) end,
 
   -- Leave performance mode off. faster.nvim already disables treesitter and
   -- syntax on big/long-line buffers; Neoscroll's teardown re-enables both,

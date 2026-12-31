@@ -598,6 +598,7 @@ do
       { '<leader>t', group = '[T]ab / [T]oggle' },
       { '<leader>g', group = '[G]it' },
       { '<leader>l', group = '[L]uanti' }, -- see custom/plugins/luanti.lua
+      { '<leader>e', group = 'Quilt [E]xcerpts' }, -- see custom/plugins/quilt.lua
       { '<leader>x', group = 'Merge conflict' }, -- only in Diffview (see custom/plugins/init.lua)
       { '<leader>h', group = 'Git [H]unk', mode = { 'n', 'v' } }, -- Enable gitsigns recommended keymaps first
       { 's', group = '[S]urround (t: tag, f: fn, q: quotes)', mode = { 'n', 'x', 'o' } }, -- mini.surround (sa/sd/sr/sf/sF/sh + prev/next suffixes)
